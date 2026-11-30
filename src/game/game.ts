@@ -318,8 +318,9 @@ export class Game {
     const moved = Math.hypot(f.x - px, f.y - py);
     if (ax === 0 && ay === 0) f.stillTime += dt;
     else f.stillTime = 0;
-    f.walkPhase += moved * 2.4;
-    if (f.firePose > 0 || f.aiming) f.facing = lerpAngle(f.facing, f.aim, 1 - Math.exp(-dt * 30));
+    // 플레이어는 항상 마우스 방향, 적은 표적이 있으면 표적 방향을 바라봄
+    const lookAim = f.isPlayer || f.aiming || f.firePose > 0 || (f.bot !== null && f.bot.target >= 0);
+    if (lookAim) f.facing = lerpAngle(f.facing, f.aim, 1 - Math.exp(-dt * 30));
     else if (moved > 0.002) f.facing = lerpAngle(f.facing, Math.atan2(f.vy, f.vx), 1 - Math.exp(-dt * 14));
   }
 

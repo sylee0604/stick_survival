@@ -209,27 +209,19 @@ export class View {
       const w = WEAPONS[f.weapon];
       const r = f.radius;
       const fa = f.facing;
-      // 팔: 걸을 땐 앞뒤 교차, 쏠 땐 한 팔 앞으로 뻗기
-      const swing = Math.sin(f.walkPhase) * 0.55 * Math.min(1, Math.hypot(f.vx, f.vy) / 3);
+      // 팔: 항상 조준 자세 (왼팔(+1)은 조준 방향으로 쭉, 오른팔(-1)은 당기듯 짧게). 걸을 때 흔들지 않음
       for (let side = -1; side <= 1; side += 2) {
         const sa = fa + side * (Math.PI / 2);
         const shx = f.x + Math.cos(sa) * r * 0.82;
         const shy = f.y + Math.sin(sa) * r * 0.82;
-        let armA: number;
-        let len = 0.78;
-        if (f.firePose > 0 || f.aiming) {
-          // 쏘는 자세: 왼팔(+1)은 조준 방향으로 쭉, 오른팔(-1)은 당기듯 짧게
-          armA = side === 1 ? fa - 0.28 : fa + 0.75;
-          len = side === 1 ? 1.05 : 0.55;
-        } else {
-          armA = fa + side * 0.95 + swing * side;
-        }
+        const armA = side === 1 ? fa - 0.28 : fa + 0.75;
+        const len = side === 1 ? 1.05 : 0.55;
         arms.push(shx, shy, armA, len, 0.2, INK);
         if (side === 1) {
           const hx = shx + Math.cos(armA) * len;
           const hy = shy + Math.sin(armA) * len;
           const sz = w.shape === 'disc' ? 0.32 : w.shape === 'spear' ? 1.1 : 0.62;
-          shape[w.shape].push(hx, hy, f.firePose > 0 || f.aiming ? fa : armA, sz, sz, w.color);
+          shape[w.shape].push(hx, hy, fa, sz, sz, w.color);
         }
       }
       const flash = f.hitFlash > 0;
