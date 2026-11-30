@@ -65,7 +65,6 @@ export class Game {
   shake = 0;
   selectedWeapon = 0;
   levelChoices: SkillDef[] = [];
-  private crateTimer = 30;
   private crystalTimer = 0;
   private spawnTimer = 1;
   private eliteTimer = ELITE_EVERY;
@@ -113,7 +112,6 @@ export class Game {
     this.proj.clear(); this.parts.clear(); this.haz.clear(); this.picks.clear();
     this.obstacles = makeObstacles(rng);
     this.time = 0;
-    this.crateTimer = 30;
     this.crystalTimer = 0;
     this.spawnTimer = 1.5;
     this.eliteTimer = ELITE_EVERY;
@@ -132,7 +130,7 @@ export class Game {
       e.alive = false;
       this.fighters.push(e);
     }
-    for (let i = 0; i < 50; i++) this.spawnCrystal();
+    for (let i = 0; i < 90; i++) this.spawnCrystal(false);
     this.camX = p.x; this.camY = p.y;
     this.state = 'playing';
   }
@@ -144,10 +142,19 @@ export class Game {
     }
   }
 
-  private spawnCrystal(): void {
+  /** 경험치 크리스탈: 절반은 맵 전체, 절반은 플레이어 근처(4~16칸)에 생성 */
+  private spawnCrystal(nearPlayer = true): void {
     const a = this.rng() * Math.PI * 2;
-    const d = Math.sqrt(this.rng()) * (ARENA_R - 2);
-    const x = Math.cos(a) * d, y = Math.sin(a) * d;
+    const p = this.fighters[0];
+    let x: number, y: number;
+    if (p && nearPlayer && this.rng() < 0.5) {
+      const d = 5 + this.rng() * 11;
+      x = p.x + Math.cos(a) * d; y = p.y + Math.sin(a) * d;
+      if (x * x + y * y > (ARENA_R - 2) ** 2) return;
+    } else {
+      const d = Math.sqrt(this.rng()) * (ARENA_R - 2);
+      x = Math.cos(a) * d; y = Math.sin(a) * d;
+    }
     if (pointInRects(x, y, 0.4, this.obstacles)) return;
     this.picks.spawn(x, y, PK_CRYSTAL, 6);
   }
@@ -230,34 +237,11 @@ export class Game {
     }
     this.crystalTimer -= dt;
     if (this.crystalTimer <= 0) {
-      this.crystalTimer = 1.0;
+      this.crystalTimer = 0.4; // 1초 2개 → 0.4초마다 3개 (약 7.5개/초)
       let crystals = 0;
       for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRYSTAL) crystals++;
-      if (crystals < 50) for (let k = 0; k < 2; k++) this.spawnCrystal();
+      if (crystals < 110) for (let k = 0; k < 3; k++) this.spawnCrystal();
     }
-    this.crateTimer -= dt;
-    if (this.crateTimer <= 0) {
-      this.crateTimer = 40;
-      let crates = 0;
-      for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRATE) crates++;
-      if (crates < 4) {
-        const p = this.player;
-        for (let k = 0; k < 10; k++) {
-          const a = this.rng() * Math.PI * 2, d = 6 + this.rng() * 10;
-          const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
-          if (pointInRects(x, y, 0.8, this.obstacles) || x * x + y * y > (ARENA_R - 2) ** 2) continue;
-          this.dropCrate(x, y);
-          this.ev.onToast('근처에 무기 상자가 나타났다!');
-          break;
-        }
-      }
-    }
-  }
-
-  private dropCrate(x: number, y: number): void {
-    let w = Math.floor(this.rng() * WEAPONS.length);
-    if (w === this.player.weapon) w = (w + 1) % WEAPONS.length;
-    this.picks.spawn(x, y, PK_CRATE, 0, 0, 0, w);
   }
 
   // ───────────────────────── 메인 스텝 ─────────────────────────
@@ -680,10 +664,10 @@ export class Game {
       this.shake = 1;
       return;
     }
-    // 적 처치: 경험치 구슬 + 하트(항상 1개) (+정예는 무기 상자)
+    // 적 처치: 경험치 구슬 + 하트(항상 1개). 내가 잡으면 경험치 즉시 추가
     const t = this.time;
-    const orbs = e.elite ? 12 : 2;
-    const value = (3 + t / 40) * (e.elite ? 2 : 1);
+    const orbs = e.elite ? 14 : 3;
+    const value = (4 + t / 30) * (e.elite ? 2 : 1);
     for (let i = 0; i < orbs; i++) {
       const a = this.rng() * Math.PI * 2;
       const sp = 2 + this.rng() * 4;
@@ -692,8 +676,8 @@ export class Game {
     const ha = this.rng() * Math.PI * 2;
     if (this.picks.spawn(e.x, e.y, PK_HEART, e.elite ? 40 : 10, Math.cos(ha) * 2.5, Math.sin(ha) * 2.5) >= 0) this.stats.hearts++;
     const killer = attacker >= 0 ? this.fighters[attacker] : null;
+    if (attacker === 0) this.addXp(this.player, (12 + t / 12) * (e.elite ? 5 : 1)); // 처치 경험치
     if (e.elite) {
-      this.dropCrate(e.x, e.y);
       this.ev.onFeed({ killer: killer ? (killer.isPlayer ? '나' : killer.name || '졸라맨') : '?', victim: e.name, weapon: killer ? WEAPONS[killer.weapon].name : '', mine: attacker === 0 });
     }
     if (attacker === 0) {
@@ -779,7 +763,7 @@ export class Game {
       if (pk.age[i] < 0.35 || !f.alive) continue;
       const dx = f.x - pk.x[i], dy = f.y - pk.y[i];
       const d2 = dx * dx + dy * dy;
-      const magnet = kind === PK_CRATE ? 0 : kind === PK_HEART ? 3.0 : 9.0; // 경험치는 멀리서도 빨려옴
+      const magnet = kind === PK_CRATE ? 0 : kind === PK_HEART ? 3.0 : kind === PK_CRYSTAL ? 3.5 : 9.0; // 처치 구슬은 멀리서도 빨려옴, 크리스탈은 가까이 가야 함
       if (d2 < magnet * magnet && d2 > 0.0001 && !(kind === PK_HEART && f.hp >= f.maxHp)) {
         const d = Math.sqrt(d2);
         const pull = (kind === PK_HEART ? 12 : 18) * dt;
