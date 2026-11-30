@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4f0e4" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%23151515'/%3E%3Crect x='22' y='14' width='8' height='3' fill='%23151515'/%3E%3C/svg%3E" />
+    <title>stick survival</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="game-canvas" aria-label="stick survival 게임 화면"></canvas>
+      <div id="labels"></div>
+
+      <section id="hud" class="hidden">
+        <div id="hud-top">
+          <div class="chip" id="alive-chip">생존 <b id="alive">12</b>/12</div>
+          <div id="xp-wrap">
+            <div id="xp-level">Lv <b id="level">1</b></div>
+            <div id="xp-bar"><div id="xp-fill"></div></div>
+          </div>
+          <div class="chip" id="kill-chip">처치 <b id="kills">0</b></div>
+        </div>
+        <div id="zone-chip" class="chip">안전구역 축소까지 <b id="zone-time">0:40</b></div>
+        <div id="feed"></div>
+        <div id="toast"></div>
+        <div id="loadout">
+          <div id="hp-row"><span>체력</span><div id="hp-bar"><div id="hp-fill"></div></div><b id="hp-text">100</b></div>
+          <div id="weapon-name">활</div>
+          <div id="skill-chips"></div>
+        </div>
+        <canvas id="minimap" width="150" height="150"></canvas>
+        <div id="hint">WASD 이동 · 마우스 조준 · 클릭(누르고 있기) 발사 · Space 자동발사 · Esc 일시정지</div>
+      </section>
+
+      <section id="menu" class="overlay">
+        <div class="panel menu-panel">
+          <h1>stick <span>survival</span></h1>
+          <p class="sub">12명의 졸라맨 중 마지막까지 살아남아라</p>
+          <h2>무기 선택</h2>
+          <div id="weapon-grid"></div>
+          <div id="weapon-detail"></div>
+          <button id="start-btn" class="btn primary">시작 <kbd>Enter</kbd></button>
+          <p class="controls">WASD 이동 · 마우스로 조준 · 왼쪽 클릭 발사(쏘는 동안 감속) · Space 자동발사 전환 · 레벨업 시 1/2/3 선택 · M 소리 · F3 성능 표시</p>
+        </div>
+      </section>
+
+      <section id="levelup" class="overlay hidden">
+        <div class="panel">
+          <h2 id="lv-title">레벨 업!</h2>
+          <p class="sub">스킬 하나를 고르세요 (게임 일시정지)</p>
+          <div id="cards"></div>
+        </div>
+      </section>
+
+      <section id="pause" class="overlay hidden">
+        <div class="panel small">
+          <h2>일시정지</h2>
+          <button id="resume-btn" class="btn primary">계속 <kbd>Esc</kbd></button>
+          <button id="quit-btn" class="btn">메뉴로</button>
+        </div>
+      </section>
+
+      <section id="result" class="overlay hidden">
+        <div class="panel small">
+          <h2 id="result-title">#1</h2>
+          <p id="result-sub" class="sub"></p>
+          <div id="result-stats"></div>
+          <button id="retry-btn" class="btn primary">다시하기 <kbd>R</kbd></button>
+          <button id="menu-btn" class="btn">무기 바꾸기 <kbd>M</kbd></button>
+        </div>
+      </section>
+
+      <pre id="debug" class="hidden"></pre>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

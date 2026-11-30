@@ -1,0 +1,815 @@
+import { WEAPONS, WEAPON_INDEX, type WeaponDef } from '../data/weapons';
+import { SKILL_INDEX, type SkillDef } from '../data/skills';
+import { createSeededRandom } from '../core/rng';
+import type { Input } from '../core/input';
+import type { Audio } from '../core/audio';
+import { BASE_SPEED, MAX_LEVEL, createFighter, learnSkill, rollChoices, setWeapon, xpFor } from './fighter';
+import {
+  Hazards, Particles, Pickups, Projectiles,
+  PF_CROSSJET, PF_GROUNDSPIKE, PF_HOMING, PF_PET, PF_RETURN, PF_SPIKETRAIL, PF_SPINNING, PF_VISUAL, PF_WALLPASS, PF_WAVE, PF_ZIGZAG,
+  PK_CRATE, PK_CRYSTAL, PK_HEART, PK_ORB,
+} from './pools';
+import { ARENA_R, SpatialGrid, Zone, makeObstacles, pointInRects, pushOutCircle, type Rect } from './world';
+import type { Fighter } from './types';
+import { MAX_FIGHTERS } from './types';
+import { makeBrain, updateBot, botPickSkill } from './bots';
+
+export type GameState = 'menu' | 'playing' | 'levelup' | 'paused' | 'dead' | 'win';
+
+export interface FeedEvent {
+  killer: string;
+  victim: string;
+  weapon: string;
+  mine: boolean;
+}
+
+export interface GameEvents {
+  onFeed(e: FeedEvent): void;
+  onLevelUp(choices: SkillDef[]): void;
+  onEnd(win: boolean): void;
+  onZone(text: string): void;
+  onToast(text: string): void;
+}
+
+const BOT_NAMES = ['지우개', '볼펜', '샤프심', '형광펜', '연필깎이', '스테이플러', '포스트잇', '클립', '각도기', '풀', '압정', '수정테이프', '컴퍼스', '색연필'];
+const ACCENTS = [0x2a6df5, 0xe8483b, 0x2fae5f, 0xf0a020, 0x9b51e0, 0x00a7b5, 0xd6336c, 0x795548, 0x607d8b, 0xff7043, 0x7cb342, 0x5c6bc0];
+
+export const INK = 0x151515;
+export const STEP = 1 / 60;
+
+export class Game {
+  state: GameState = 'menu';
+  rng = createSeededRandom(Date.now() & 0xffffffff);
+  fighters: Fighter[] = [];
+  readonly proj = new Projectiles(3000);
+  readonly parts = new Particles(6000);
+  readonly haz = new Hazards(800);
+  readonly picks = new Pickups(900);
+  obstacles: Rect[] = [];
+  readonly zone = new Zone();
+  readonly grid = new SpatialGrid(4, 50, MAX_FIGHTERS);
+  private readonly q = new Int32Array(MAX_FIGHTERS);
+  time = 0;
+  quality = 1;
+  shake = 0;
+  selectedWeapon = 0;
+  levelChoices: SkillDef[] = [];
+  private crateTimer = 20;
+  private crystalTimer = 0;
+  private endTimer = -1;
+  rankAtDeath = 0;
+  /** 마우스 월드 좌표 (view가 채움) */
+  mouseWX = 0;
+  mouseWY = 0;
+  stats = { shots: 0 };
+
+  constructor(readonly input: Input, readonly audio: Audio, readonly ev: GameEvents) {}
+
+  get player(): Fighter {
+    return this.fighters[0];
+  }
+
+  aliveCount(): number {
+    let n = 0;
+    for (const f of this.fighters) if (f.alive) n++;
+    return n;
+  }
+
+  // ───────────────────────── 시작 / 리셋 ─────────────────────────
+  startMatch(weaponId?: string, seed?: number): void {
+    if (seed !== undefined) this.rng = createSeededRandom(seed);
+    if (weaponId) this.selectedWeapon = WEAPON_INDEX[weaponId] ?? 0;
+    const rng = this.rng;
+    this.proj.clear(); this.parts.clear(); this.haz.clear(); this.picks.clear();
+    this.obstacles = makeObstacles(rng);
+    this.zone.reset();
+    this.time = 0;
+    this.crateTimer = 18;
+    this.crystalTimer = 0;
+    this.endTimer = -1;
+    this.shake = 0;
+    this.fighters = [];
+    const names = [...BOT_NAMES].sort(() => rng() - 0.5);
+    const rot = rng() * Math.PI * 2;
+    for (let i = 0; i < MAX_FIGHTERS; i++) {
+      const isPlayer = i === 0;
+      const weapon = isPlayer ? this.selectedWeapon : Math.floor(rng() * WEAPONS.length);
+      const f = createFighter(i, isPlayer, isPlayer ? '나' : names[i - 1], ACCENTS[i], weapon, isPlayer ? null : makeBrain(rng));
+      const a = rot + (i / MAX_FIGHTERS) * Math.PI * 2;
+      f.x = Math.cos(a) * 31;
+      f.y = Math.sin(a) * 31;
+      this.findFreeSpot(f);
+      f.facing = f.aim = a + Math.PI;
+      this.fighters.push(f);
+    }
+    for (let i = 0; i < 80; i++) this.spawnCrystal(ARENA_R - 3);
+    this.state = 'playing';
+  }
+
+  private findFreeSpot(p: { x: number; y: number }): void {
+    for (let k = 0; k < 20 && pointInRects(p.x, p.y, 1, this.obstacles); k++) {
+      p.x += (this.rng() - 0.5) * 4;
+      p.y += (this.rng() - 0.5) * 4;
+    }
+  }
+
+  private spawnCrystal(maxR: number): void {
+    const a = this.rng() * Math.PI * 2;
+    const d = Math.sqrt(this.rng()) * maxR;
+    const x = this.zone.cx + Math.cos(a) * d;
+    const y = this.zone.cy + Math.sin(a) * d;
+    if (x * x + y * y > (ARENA_R - 1.5) ** 2) return;
+    if (pointInRects(x, y, 0.4, this.obstacles)) return;
+    this.picks.spawn(x, y, PK_CRYSTAL, 8);
+  }
+
+  // ───────────────────────── 메인 스텝 ─────────────────────────
+  step(dt: number): void {
+    if (this.state !== 'playing' && this.state !== 'dead') return;
+    this.time += dt;
+    const zev = this.zone.update(dt, this.rng);
+    if (zev === 'shrink-start') { this.ev.onZone('안전구역이 줄어듭니다!'); this.audio.play('zone'); }
+
+    // 격자 구성
+    this.grid.clear();
+    for (const f of this.fighters) if (f.alive) this.grid.insert(f.idx, f.x, f.y);
+
+    for (const f of this.fighters) {
+      if (!f.alive) continue;
+      if (f.isPlayer) this.controlPlayer(f, dt);
+      else updateBot(this, f, dt);
+      this.updateFighterTimers(f, dt);
+    }
+    this.separateFighters();
+    this.updateProjectiles(dt);
+    this.updateHazards(dt);
+    this.updatePickups(dt);
+    this.updateParticles(dt);
+    this.zoneDamage(dt);
+    this.spawner(dt);
+    this.checkEnd(dt);
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3);
+  }
+
+  private controlPlayer(f: Fighter, dt: number): void {
+    const [ax, ay] = this.input.moveAxis();
+    f.aim = Math.atan2(this.mouseWY - f.y, this.mouseWX - f.x);
+    let wantFire = this.input.firing;
+    if (f.stats.spray) {
+      const t = this.nearestEnemy(f, WEAPONS[f.weapon].range * f.stats.rangeMul * 1.05);
+      if (t >= 0) {
+        const e = this.fighters[t];
+        f.aim = Math.atan2(e.y - f.y, e.x - f.x);
+        wantFire = true;
+      }
+    }
+    f.aiming = wantFire;
+    this.moveFighter(f, ax, ay, dt);
+    if (wantFire && f.cooldown <= 0) this.fire(f, f.aim, 1, 1, false);
+  }
+
+  moveFighter(f: Fighter, ax: number, ay: number, dt: number): void {
+    const w = WEAPONS[f.weapon];
+    const slow = f.firePose > 0 ? 0.62 : 1;
+    const speed = BASE_SPEED * f.stats.moveMul * w.moveMul * slow;
+    const k = 1 - Math.exp(-dt * 16);
+    f.vx += (ax * speed - f.vx) * k;
+    f.vy += (ay * speed - f.vy) * k;
+    const px = f.x, py = f.y;
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    pushOutCircle(f, f.radius, this.obstacles);
+    const d = Math.hypot(f.x, f.y);
+    const lim = ARENA_R - f.radius;
+    if (d > lim) { f.x *= lim / d; f.y *= lim / d; }
+    const moved = Math.hypot(f.x - px, f.y - py);
+    if (ax === 0 && ay === 0) f.stillTime += dt;
+    else f.stillTime = 0;
+    f.walkPhase += moved * 2.4;
+    if (f.firePose > 0 || f.aiming) f.facing = lerpAngle(f.facing, f.aim, 1 - Math.exp(-dt * 30));
+    else if (moved > 0.002) f.facing = lerpAngle(f.facing, Math.atan2(f.vy, f.vx), 1 - Math.exp(-dt * 14));
+  }
+
+  private updateFighterTimers(f: Fighter, dt: number): void {
+    f.cooldown -= dt;
+    f.firePose -= dt;
+    f.hitFlash -= dt;
+    if (f.spawnShield > 0) f.spawnShield -= dt;
+    for (let i = 0; i < MAX_FIGHTERS; i++) if (f.satHit[i] > 0) f.satHit[i] -= dt;
+    // 후속 공격
+    if (f.followQueue > 0) {
+      f.followTimer -= dt;
+      if (f.followTimer <= 0) {
+        f.followQueue--;
+        f.followTimer = 0.11;
+        this.fire(f, f.aim, 0.55, 0.8, true);
+      }
+    }
+    // 위성
+    const n = f.stats.satellites;
+    if (n > 0) {
+      for (let k = 0; k < n; k++) {
+        const a = this.time * 3.6 + (k / n) * Math.PI * 2;
+        const sx = f.x + Math.cos(a) * 1.8;
+        const sy = f.y + Math.sin(a) * 1.8;
+        for (const e of this.fighters) {
+          if (!e.alive || e === f || f.satHit[e.idx] > 0) continue;
+          const dx = e.x - sx, dy = e.y - sy;
+          if (dx * dx + dy * dy < (e.radius + 0.35) ** 2) {
+            f.satHit[e.idx] = 0.45;
+            this.damage(e, 9 * f.stats.atkMul, f.idx, Math.atan2(dy, dx), false);
+          }
+        }
+      }
+    }
+    // 폭탄 종자
+    if (f.stats.bombPet > 0) {
+      f.petTimer -= dt;
+      if (f.petTimer <= 0) {
+        const t = this.nearestEnemy(f, 10);
+        f.petTimer = t >= 0 ? 2.6 / f.stats.bombPet : 0.5;
+        if (t >= 0) {
+          const e = this.fighters[t];
+          const [px, py] = this.petPos(f);
+          const ang = Math.atan2(e.y - py, e.x - px);
+          const bomb = WEAPONS[WEAPON_INDEX.bomb];
+          const dist = Math.min(10, Math.hypot(e.x - px, e.y - py));
+          this.proj.spawn(px, py, ang, 11, dist / 11, 14 * f.stats.atkMul, f.idx, WEAPON_INDEX.bomb, PF_WALLPASS | PF_PET, bomb.color, 0.32, 0.4, 0, 1.8);
+        }
+      }
+    }
+  }
+
+  petPos(f: Fighter): [number, number] {
+    const a = f.facing + Math.PI * 0.8;
+    return [f.x + Math.cos(a) * 1.1, f.y + Math.sin(a) * 1.1 + Math.sin(this.time * 5) * 0.08];
+  }
+
+  private separateFighters(): void {
+    const fs = this.fighters;
+    for (let i = 0; i < fs.length; i++) {
+      const a = fs[i];
+      if (!a.alive) continue;
+      for (let j = i + 1; j < fs.length; j++) {
+        const b = fs[j];
+        if (!b.alive) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const r = a.radius + b.radius;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < r * r && d2 > 1e-6) {
+          const d = Math.sqrt(d2);
+          const push = (r - d) * 0.5;
+          const nx = dx / d, ny = dy / d;
+          a.x -= nx * push; a.y -= ny * push;
+          b.x += nx * push; b.y += ny * push;
+        }
+      }
+    }
+  }
+
+  nearestEnemy(f: Fighter, maxD: number): number {
+    let best = -1;
+    let bd = maxD * maxD;
+    for (const e of this.fighters) {
+      if (!e.alive || e === f) continue;
+      const d = (e.x - f.x) ** 2 + (e.y - f.y) ** 2;
+      if (d < bd) { bd = d; best = e.idx; }
+    }
+    return best;
+  }
+
+  // ───────────────────────── 공격 ─────────────────────────
+  fire(f: Fighter, ang: number, dmgMul: number, rangeMul: number, isFollow: boolean): void {
+    const w = WEAPONS[f.weapon];
+    const s = f.stats;
+    const nFront = 1 + s.front;
+    const frontMul = nFront > 1 ? Math.pow(0.88, nFront - 1) : 1;
+    const dmg = w.dmg * s.atkMul * dmgMul;
+    const range = w.range * s.rangeMul * rangeMul * (nFront > 1 ? Math.pow(0.95, nFront - 1) : 1);
+    const spread = w.kind === 'melee' ? 0.35 : 0.15;
+    for (let i = 0; i < nFront; i++) this.emitAttack(f, w, ang + (i - (nFront - 1) / 2) * spread, dmg * frontMul, range);
+    for (let k = 0; k < s.side; k++) {
+      const off = (k - (s.side - 1) / 2) * 0.16;
+      this.emitAttack(f, w, ang + Math.PI / 2 + off, dmg, range);
+      this.emitAttack(f, w, ang - Math.PI / 2 + off, dmg, range);
+    }
+    for (let k = 0; k < s.back; k++) this.emitAttack(f, w, ang + Math.PI + (k - (s.back - 1) / 2) * 0.16, dmg, range);
+
+    if (!isFollow) {
+      f.cooldown = w.cooldown * s.fireRateMul;
+      f.followQueue = s.followUp;
+      f.followTimer = 0.12;
+      f.spawnShield = 0;
+      this.stats.shots++;
+    }
+    f.firePose = 0.3;
+    if (f.isPlayer) this.audio.play('shoot');
+    else if (this.nearPlayer(f.x, f.y, 14)) this.audio.play('shoot', 0.4);
+  }
+
+  private nearPlayer(x: number, y: number, r: number): boolean {
+    const p = this.player;
+    return (p.x - x) ** 2 + (p.y - y) ** 2 < r * r;
+  }
+
+  private emitAttack(f: Fighter, w: WeaponDef, ang: number, dmg: number, range: number): void {
+    const s = f.stats;
+    const ox = f.x + Math.cos(ang) * 0.75;
+    const oy = f.y + Math.sin(ang) * 0.75;
+    switch (w.kind) {
+      case 'proj': {
+        let flags = 0;
+        if (w.wallPass || s.wallPass) flags |= PF_WALLPASS;
+        if (w.homing || s.homing) flags |= PF_HOMING;
+        if (s.wave) flags |= PF_WAVE;
+        else if (s.zigzag) flags |= PF_ZIGZAG;
+        if (s.spikes > 0) flags |= PF_SPIKETRAIL;
+        const speed = w.speed * s.projSpeedMul;
+        this.proj.spawn(ox, oy, ang, speed, range / speed, dmg, f.idx, f.weapon, flags, w.color, w.size, w.hitRadius, w.pierce + s.pierce, w.aoe);
+        break;
+      }
+      case 'laser': this.laser(f, ox, oy, ang, range, dmg, w); break;
+      case 'melee': this.slash(f, ang, range, dmg, w); break;
+      case 'groundspike': {
+        const speed = w.speed * s.projSpeedMul;
+        this.proj.spawn(ox, oy, ang, speed, range / speed, dmg, f.idx, f.weapon, PF_VISUAL | PF_GROUNDSPIKE | PF_WALLPASS, w.color, 1, 0, 0, 0);
+        break;
+      }
+    }
+  }
+
+  private laser(f: Fighter, ox: number, oy: number, ang: number, range: number, dmg: number, w: WeaponDef): void {
+    const cs = Math.cos(ang), sn = Math.sin(ang);
+    for (const e of this.fighters) {
+      if (!e.alive || e === f) continue;
+      const dx = e.x - ox, dy = e.y - oy;
+      const along = dx * cs + dy * sn;
+      if (along < 0 || along > range) continue;
+      const perp = Math.abs(-dx * sn + dy * cs);
+      if (perp < e.radius + 0.25) this.damage(e, dmg, f.idx, ang, true);
+    }
+    // 연출: 판정 없는 광선
+    const i = this.proj.spawn(ox + cs * range * 0.5, oy + sn * range * 0.5, ang, 0, 0.14, 0, f.idx, f.weapon, PF_VISUAL, w.color, range, 0, 0, 0);
+    if (i >= 0) this.proj.trail[i] = 1; // 1 = 광선 표시
+    this.emit(ox + cs * range, oy + sn * range, 4, w.color, 3, 0.25, 0.12);
+  }
+
+  private slash(f: Fighter, ang: number, range: number, dmg: number, w: WeaponDef): void {
+    const half = Math.PI / 3;
+    for (const e of this.fighters) {
+      if (!e.alive || e === f) continue;
+      const dx = e.x - f.x, dy = e.y - f.y;
+      const d = Math.hypot(dx, dy);
+      if (d > range + e.radius) continue;
+      const da = Math.abs(angleDiff(Math.atan2(dy, dx), ang));
+      if (da < half || d < 1.0) this.damage(e, dmg, f.idx, ang, true);
+    }
+    const i = this.proj.spawn(f.x, f.y, ang, 0, 0.16, 0, f.idx, f.weapon, PF_VISUAL, w.color, range, 0, 0, 0);
+    if (i >= 0) this.proj.trail[i] = 2; // 2 = 베기 표시
+  }
+
+  // ───────────────────────── 투사체 ─────────────────────────
+  private updateProjectiles(dt: number): void {
+    const p = this.proj;
+    const q = this.q;
+    for (let i = 0; i < p.count; i++) {
+      p.t[i] += dt;
+      p.life[i] -= dt;
+      const flags = p.flags[i];
+      const owner = this.fighters[p.owner[i]];
+
+      if (flags & PF_VISUAL && !(flags & PF_GROUNDSPIKE)) {
+        if (p.life[i] <= 0) { p.kill(i); i--; }
+        continue;
+      }
+
+      // 조향
+      let a = p.base[i];
+      if (flags & PF_SPINNING) {
+        p.vx[i] = 0; p.vy[i] = 0;
+        p.spin[i] += dt * 18;
+        if (((p.t[i] * 5) | 0) !== (((p.t[i] - dt) * 5) | 0)) p.hitMask[i] = 0; // 0.2초마다 재타격
+      } else {
+        if (flags & PF_RETURN) {
+          if (!owner.alive) { p.kill(i); i--; continue; }
+          a = Math.atan2(owner.y - p.y[i], owner.x - p.x[i]);
+          p.base[i] = a;
+          if ((owner.x - p.x[i]) ** 2 + (owner.y - p.y[i]) ** 2 < 0.8) { p.kill(i); i--; continue; }
+        } else if (flags & PF_HOMING) {
+          const t = this.nearestEnemyFrom(p.x[i], p.y[i], p.owner[i], 7);
+          if (t >= 0) {
+            const e = this.fighters[t];
+            const want = Math.atan2(e.y - p.y[i], e.x - p.x[i]);
+            const d = angleDiff(want, a);
+            const turn = 5.5 * dt;
+            a += Math.max(-turn, Math.min(turn, d));
+            p.base[i] = a;
+          }
+        }
+        let va = a;
+        if (flags & PF_WAVE) va += Math.sin(p.t[i] * 13) * 0.75;
+        else if (flags & PF_ZIGZAG) va += (((p.t[i] * 7) | 0) % 2 ? 0.65 : -0.65);
+        const sp = p.speed[i];
+        p.vx[i] = Math.cos(va) * sp;
+        p.vy[i] = Math.sin(va) * sp;
+        p.spin[i] += dt * (p.weapon[i] === WEAPON_INDEX.shuriken || p.weapon[i] === WEAPON_INDEX.boomerang || p.weapon[i] === WEAPON_INDEX.sickle ? 16 : 0);
+      }
+      p.x[i] += p.vx[i] * dt;
+      p.y[i] += p.vy[i] * dt;
+      const x = p.x[i], y = p.y[i];
+
+      // 땅가시: 지나가며 가시를 솟게 함
+      if (flags & PF_GROUNDSPIKE) {
+        p.trail[i] += p.speed[i] * dt;
+        if (p.trail[i] >= 0.7) {
+          p.trail[i] = 0;
+          this.haz.spawn(x, y, 0.55, p.dmg[i], p.owner[i], this.rng() * 6);
+          this.emit(x, y, 2, 0x777777, 2, 0.3, 0.1);
+        }
+        if (p.life[i] <= 0) { p.kill(i); i--; }
+        continue;
+      }
+      if (flags & PF_SPIKETRAIL) {
+        p.trail[i] += dt;
+        if (p.trail[i] > 0.16) {
+          p.trail[i] = 0;
+          this.haz.spawn(x, y, 3.5, 7 * owner.stats.atkMul * owner.stats.spikes, p.owner[i], this.rng() * 6);
+        }
+      }
+
+      // 벽 / 경기장 밖
+      const outArena = x * x + y * y > ARENA_R * ARENA_R;
+      if (outArena || (!(flags & PF_WALLPASS) && pointInRects(x, y, 0.05, this.obstacles))) {
+        const b = WEAPONS[p.weapon[i]].behavior;
+        if ((b === 'explode' || b === 'cross') && !(flags & PF_CROSSJET)) this.explode(i);
+        else this.emit(x, y, 3, 0x555555, 3, 0.25, 0.1);
+        if (b === 'boomerang' && !(flags & PF_RETURN) && !outArena) {
+          p.flags[i] |= PF_RETURN | PF_WALLPASS; p.hitMask[i] = 0; p.life[i] = 3;
+        } else { p.kill(i); i--; continue; }
+      }
+
+      // 캐릭터 충돌 (공간 격자)
+      const n = this.grid.query(x, y, q);
+      let dead = false;
+      const hr = p.hitR[i];
+      for (let k = 0; k < n; k++) {
+        const e = this.fighters[q[k]];
+        if (!e.alive || e.idx === p.owner[i]) continue;
+        const bit = 1 << e.idx;
+        if (p.hitMask[i] & bit) continue;
+        const dx = e.x - x, dy = e.y - y;
+        const rr = e.radius + hr;
+        if (dx * dx + dy * dy > rr * rr) continue;
+        const b = WEAPONS[p.weapon[i]].behavior;
+        if ((b === 'explode' || b === 'cross') && !(flags & PF_CROSSJET)) {
+          this.explode(i);
+          dead = true;
+          break;
+        }
+        p.hitMask[i] |= bit;
+        this.damage(e, p.dmg[i], p.owner[i], Math.atan2(p.vy[i], p.vx[i]), true);
+        if (p.pierce[i] <= 0) { dead = true; break; }
+        p.pierce[i]--;
+      }
+      if (dead) { p.kill(i); i--; continue; }
+
+      // 수명 끝
+      if (p.life[i] <= 0) {
+        const b = WEAPONS[p.weapon[i]].behavior;
+        if (flags & PF_CROSSJET) { p.kill(i); i--; continue; }
+        if (b === 'boomerang' && !(flags & PF_RETURN)) {
+          p.flags[i] |= PF_RETURN | PF_WALLPASS; p.hitMask[i] = 0; p.life[i] = 3;
+        } else if (b === 'spinEnd' && !(flags & PF_SPINNING)) {
+          p.flags[i] |= PF_SPINNING; p.life[i] = 0.6; p.hitMask[i] = 0;
+        } else {
+          if (b === 'explode' || b === 'cross') this.explode(i);
+          p.kill(i); i--;
+        }
+      }
+    }
+  }
+
+  private nearestEnemyFrom(x: number, y: number, owner: number, maxD: number): number {
+    let best = -1;
+    let bd = maxD * maxD;
+    for (const e of this.fighters) {
+      if (!e.alive || e.idx === owner) continue;
+      const d = (e.x - x) ** 2 + (e.y - y) ** 2;
+      if (d < bd) { bd = d; best = e.idx; }
+    }
+    return best;
+  }
+
+  private explode(i: number): void {
+    const p = this.proj;
+    const x = p.x[i], y = p.y[i];
+    const r = p.aoe[i] || 1.5;
+    const owner = p.owner[i];
+    const w = WEAPONS[p.weapon[i]];
+    for (const e of this.fighters) {
+      if (!e.alive || e.idx === owner) continue;
+      const dx = e.x - x, dy = e.y - y;
+      if (dx * dx + dy * dy < (r + e.radius) ** 2) this.damage(e, p.dmg[i], owner, Math.atan2(dy, dx), true);
+    }
+    const col = w.behavior === 'cross' || w.id === 'fireball' ? 0xff7a1a : 0x333333;
+    this.emitRing(x, y, 22, col, r * 4.5, 0.35, 0.16);
+    this.emit(x, y, 10, 0xffc040, 5, 0.3, 0.14);
+    if (w.behavior === 'cross') {
+      for (let k = 0; k < 4; k++) {
+        this.proj.spawn(x, y, (k * Math.PI) / 2, 15, 0.32, p.dmg[i] * 0.9, owner, p.weapon[i], PF_WALLPASS | PF_CROSSJET, 0xff6a1a, 0.9, 0.4, 99, 0);
+      }
+    }
+    if (this.nearPlayer(x, y, 16)) this.audio.play('explode', this.nearPlayer(x, y, 6) ? 1 : 0.4);
+  }
+
+  // ───────────────────────── 피해 / 처치 ─────────────────────────
+  damage(e: Fighter, amount: number, attacker: number, ang: number, canCrit: boolean): void {
+    if (!e.alive || e.spawnShield > 0) return;
+    const a = attacker >= 0 ? this.fighters[attacker] : null;
+    let crit = false;
+    if (canCrit && a && a.stats.critChance > 0 && this.rng() < a.stats.critChance) {
+      amount *= 2;
+      crit = true;
+    }
+    amount *= e.stats.dmgTakenMul;
+    if (e.stats.shieldStill > 0 && e.stillTime > 0.25) amount *= e.stats.shieldStill >= 2 ? 0.3 : 0.45;
+    e.hp -= amount;
+    e.hitFlash = 0.1;
+    if (attacker >= 0) { e.lastAttacker = attacker; e.lastHurt = this.time; }
+    const cs = Math.cos(ang), sn = Math.sin(ang);
+    this.emitDir(e.x, e.y, crit ? 9 : 5, crit ? 0xe8202a : INK, cs, sn, 6, 0.3, crit ? 0.16 : 0.11);
+    if (e.isPlayer) { this.shake = Math.min(1, this.shake + 0.35); this.audio.play('hurt'); }
+    else if (a?.isPlayer) this.audio.play('hit');
+    if (e.hp <= 0) this.killFighter(e, attacker);
+  }
+
+  private killFighter(e: Fighter, attacker: number): void {
+    e.alive = false;
+    e.hp = 0;
+    e.deathTime = this.time;
+    const killerIdx = attacker >= 0 ? attacker : e.lastAttacker;
+    const k = killerIdx >= 0 ? this.fighters[killerIdx] : null;
+    // 사망 연출: 팔·머리 조각 + 잉크 튐
+    for (let s = 0; s < 2; s++) {
+      const a = this.rng() * Math.PI * 2;
+      this.parts.spawn(e.x, e.y, Math.cos(a) * 5, Math.sin(a) * 5, 1.4, 0.7, INK, 2.5, 1);
+    }
+    this.emitRing(e.x, e.y, 28, INK, 9, 0.6, 0.16);
+    this.emit(e.x, e.y, 20, e.accent, 6, 0.7, 0.13);
+    // 경험치 구슬 / 하트 떨굼
+    const orbs = Math.min(10, 3 + e.level);
+    for (let i = 0; i < orbs; i++) {
+      const a = this.rng() * Math.PI * 2;
+      const sp = 2 + this.rng() * 5;
+      this.picks.spawn(e.x, e.y, PK_ORB, 6 + e.level * 2, Math.cos(a) * sp, Math.sin(a) * sp);
+    }
+    if (this.rng() < 0.6) this.picks.spawn(e.x, e.y, PK_HEART, 25, (this.rng() - 0.5) * 4, (this.rng() - 0.5) * 4);
+    if (k && k.alive) {
+      k.kills++;
+      this.addXp(k, 20 + e.level * 6);
+    }
+    const wname = k ? WEAPONS[k.weapon].name : '구역';
+    this.ev.onFeed({ killer: k ? k.name : '안전구역', victim: e.name, weapon: wname, mine: e.isPlayer || !!k?.isPlayer });
+    if (e.isPlayer) {
+      this.audio.play('die');
+      this.rankAtDeath = this.aliveCount() + 1;
+      this.shake = 1;
+    } else if (k?.isPlayer) this.audio.play('kill');
+  }
+
+  addXp(f: Fighter, v: number): void {
+    if (f.level >= MAX_LEVEL) return;
+    f.xp += v * f.stats.xpMul;
+    while (f.xp >= f.xpNext && f.level < MAX_LEVEL) {
+      f.xp -= f.xpNext;
+      f.level++;
+      f.xpNext = xpFor(f.level);
+      f.hp = Math.min(f.maxHp, f.hp + 10);
+      if (f.isPlayer) f.pendingLevels++;
+      else botPickSkill(this, f);
+      this.emitRing(f.x, f.y, 16, 0xf0b400, 6, 0.5, 0.12);
+    }
+    if (f.level >= MAX_LEVEL) f.xp = 0;
+  }
+
+  chooseSkill(index: number): void {
+    if (this.state !== 'levelup') return;
+    const s = this.levelChoices[index];
+    if (!s) return;
+    learnSkill(this.player, s.id);
+    this.player.pendingLevels--;
+    this.audio.play('click');
+    this.levelChoices = [];
+    this.state = 'playing';
+  }
+
+  // ───────────────────────── 장판 / 픽업 / 파티클 ─────────────────────────
+  private updateHazards(dt: number): void {
+    const h = this.haz;
+    const q = this.q;
+    for (let i = 0; i < h.count; i++) {
+      h.life[i] -= dt;
+      h.grow[i] = Math.min(1, h.grow[i] + dt * 10);
+      if (h.life[i] <= 0) { h.kill(i); i--; continue; }
+      const n = this.grid.query(h.x[i], h.y[i], q);
+      for (let k = 0; k < n; k++) {
+        const e = this.fighters[q[k]];
+        if (!e.alive || e.idx === h.owner[i]) continue;
+        const bit = 1 << e.idx;
+        if (h.hitMask[i] & bit) continue;
+        const dx = e.x - h.x[i], dy = e.y - h.y[i];
+        if (dx * dx + dy * dy < (e.radius + 0.35) ** 2) {
+          h.hitMask[i] |= bit;
+          this.damage(e, h.dmg[i], h.owner[i], Math.atan2(dy, dx), false);
+        }
+      }
+    }
+  }
+
+  private updatePickups(dt: number): void {
+    const pk = this.picks;
+    const q = this.q;
+    for (let i = 0; i < pk.count; i++) {
+      pk.age[i] += dt;
+      if (pk.vx[i] !== 0 || pk.vy[i] !== 0) {
+        pk.x[i] += pk.vx[i] * dt;
+        pk.y[i] += pk.vy[i] * dt;
+        const d = Math.exp(-dt * 5);
+        pk.vx[i] *= d; pk.vy[i] *= d;
+        if (Math.abs(pk.vx[i]) + Math.abs(pk.vy[i]) < 0.05) pk.vx[i] = pk.vy[i] = 0;
+      }
+      if (pk.age[i] < 0.35) continue;
+      const kind = pk.kind[i];
+      const n = this.grid.query(pk.x[i], pk.y[i], q);
+      let taken = false;
+      for (let k = 0; k < n && !taken; k++) {
+        const f = this.fighters[q[k]];
+        if (!f.alive) continue;
+        const dx = f.x - pk.x[i], dy = f.y - pk.y[i];
+        const d2 = dx * dx + dy * dy;
+        const magnet = kind === PK_CRATE ? 0 : 2.4;
+        if (d2 < magnet * magnet && d2 > 0.0001) {
+          const d = Math.sqrt(d2);
+          const pull = 12 * dt;
+          pk.x[i] += (dx / d) * Math.min(d, pull);
+          pk.y[i] += (dy / d) * Math.min(d, pull);
+        }
+        if (d2 < (f.radius + 0.35) ** 2) {
+          if (kind === PK_CRATE) {
+            if (pk.weapon[i] === f.weapon) continue;
+            setWeapon(f, pk.weapon[i]);
+            if (f.isPlayer) { this.ev.onToast(`무기 획득: ${WEAPONS[f.weapon].name}`); this.audio.play('level'); }
+          } else if (kind === PK_HEART) {
+            if (f.hp >= f.maxHp) continue;
+            f.hp = Math.min(f.maxHp, f.hp + pk.value[i] * f.stats.heartHeal);
+            if (f.isPlayer) this.audio.play('pickup');
+          } else {
+            this.addXp(f, pk.value[i]);
+            if (f.isPlayer) this.audio.play('pickup', 0.5);
+          }
+          this.emit(pk.x[i], pk.y[i], 3, kind === PK_HEART ? 0xe8202a : 0xf0b400, 2.5, 0.25, 0.09);
+          taken = true;
+        }
+      }
+      if (taken) { pk.kill(i); i--; }
+    }
+  }
+
+  private updateParticles(dt: number): void {
+    const p = this.parts;
+    for (let i = 0; i < p.count; i++) {
+      p.life[i] -= dt;
+      if (p.life[i] <= 0) { p.kill(i); i--; continue; }
+      const d = Math.exp(-dt * p.drag[i]);
+      p.vx[i] *= d;
+      p.vy[i] *= d;
+      p.x[i] += p.vx[i] * dt;
+      p.y[i] += p.vy[i] * dt;
+      if (p.shape[i] === 1) p.rot[i] += dt * 9;
+    }
+  }
+
+  /** 파티클 방출: 품질 배율(quality)로 개수를 자동 조절 */
+  emit(x: number, y: number, n: number, color: number, speed: number, life: number, size: number): void {
+    const m = Math.ceil(n * this.quality);
+    for (let k = 0; k < m; k++) {
+      const a = this.rng() * Math.PI * 2;
+      const s = speed * (0.3 + this.rng() * 0.7);
+      this.parts.spawn(x, y, Math.cos(a) * s, Math.sin(a) * s, life * (0.6 + this.rng() * 0.6), size, color);
+    }
+  }
+
+  private emitDir(x: number, y: number, n: number, color: number, cs: number, sn: number, speed: number, life: number, size: number): void {
+    const m = Math.ceil(n * this.quality);
+    for (let k = 0; k < m; k++) {
+      const s = speed * (0.4 + this.rng() * 0.6);
+      const jx = (this.rng() - 0.5) * 0.9, jy = (this.rng() - 0.5) * 0.9;
+      this.parts.spawn(x, y, (cs + jx) * s, (sn + jy) * s, life * (0.6 + this.rng() * 0.6), size, color, 5);
+    }
+  }
+
+  private emitRing(x: number, y: number, n: number, color: number, speed: number, life: number, size: number): void {
+    const m = Math.ceil(n * this.quality);
+    for (let k = 0; k < m; k++) {
+      const a = (k / m) * Math.PI * 2 + this.rng() * 0.2;
+      const s = speed * (0.8 + this.rng() * 0.3);
+      this.parts.spawn(x, y, Math.cos(a) * s, Math.sin(a) * s, life, size, color, 4);
+    }
+  }
+
+  /** 디버그/스트레스용: 대량 파티클 */
+  stress(n: number): void {
+    const p = this.player;
+    for (let k = 0; k < n; k++) {
+      const a = this.rng() * Math.PI * 2;
+      const s = 2 + this.rng() * 10;
+      this.parts.spawn(p.x, p.y, Math.cos(a) * s, Math.sin(a) * s, 1.5 + this.rng() * 1.5, 0.08 + this.rng() * 0.1, this.rng() < 0.5 ? INK : 0xf0b400, 1);
+    }
+  }
+
+  // ───────────────────────── 구역 / 스폰 / 종료 ─────────────────────────
+  private zoneDamage(dt: number): void {
+    if (this.zone.dps <= 0) return;
+    for (const f of this.fighters) {
+      if (!f.alive || !this.zone.outside(f.x, f.y)) continue;
+      f.zoneTick -= dt;
+      const was = f.spawnShield;
+      f.spawnShield = 0;
+      this.damage(f, this.zone.dps * dt, -1, 0, false);
+      f.spawnShield = Math.min(was, 0);
+      if (f.zoneTick <= 0) {
+        f.zoneTick = 0.2;
+        this.parts.spawn(f.x + (this.rng() - 0.5), f.y + (this.rng() - 0.5), 0, 1.5, 0.5, 0.12, 0xe8202a, 1);
+      }
+    }
+  }
+
+  private spawner(dt: number): void {
+    this.crystalTimer -= dt;
+    if (this.crystalTimer <= 0) {
+      this.crystalTimer = 0.6;
+      let crystals = 0;
+      for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRYSTAL) crystals++;
+      if (crystals < 70) for (let k = 0; k < 3; k++) this.spawnCrystal(Math.max(3, this.zone.r * 0.95));
+    }
+    this.crateTimer -= dt;
+    if (this.crateTimer <= 0) {
+      this.crateTimer = 22;
+      let crates = 0;
+      for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRATE) crates++;
+      let made = 0;
+      for (let k = 0; k < 2 && crates < 6; k++) {
+        const a = this.rng() * Math.PI * 2;
+        const d = Math.sqrt(this.rng()) * Math.max(2, Math.min(this.zone.r, ARENA_R) * 0.75);
+        const x = this.zone.cx + Math.cos(a) * d, y = this.zone.cy + Math.sin(a) * d;
+        if (pointInRects(x, y, 0.8, this.obstacles) || x * x + y * y > (ARENA_R - 2) ** 2) continue;
+        this.picks.spawn(x, y, PK_CRATE, 0, 0, 0, Math.floor(this.rng() * WEAPONS.length));
+        crates++;
+        made++;
+      }
+      if (made) this.ev.onToast('무기 상자가 나타났다!');
+    }
+  }
+
+  private checkEnd(dt: number): void {
+    const p = this.player;
+    if (this.state === 'playing') {
+      if (!p.alive) {
+        this.endTimer = 1.1;
+        this.state = 'dead';
+      } else if (this.aliveCount() === 1) {
+        this.state = 'win';
+        this.audio.play('win');
+        this.ev.onEnd(true);
+        return;
+      }
+      if (p.alive && p.pendingLevels > 0 && this.state === 'playing') {
+        this.levelChoices = rollChoices(p, this.rng);
+        if (this.levelChoices.length === 0) { p.pendingLevels = 0; return; }
+        this.state = 'levelup';
+        this.audio.play('level');
+        this.ev.onLevelUp(this.levelChoices);
+      }
+    } else if (this.state === 'dead' && this.endTimer > 0) {
+      this.endTimer -= dt;
+      if (this.endTimer <= 0) this.ev.onEnd(false);
+    }
+  }
+
+  skillDef(id: string): SkillDef {
+    return SKILL_INDEX[id];
+  }
+}
+
+export function angleDiff(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+export function lerpAngle(a: number, b: number, t: number): number {
+  return a + angleDiff(b, a) * t;
+}
+
+export { PK_CRATE, PK_CRYSTAL, PK_HEART, PK_ORB };

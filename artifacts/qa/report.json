@@ -1,0 +1,149 @@
+{
+  "started": "playing",
+  "moveDx": 4.28,
+  "shotsWhileHolding": 3,
+  "projectilesInFlight": 2,
+  "levelupState": "levelup",
+  "afterPick": {
+    "state": "playing",
+    "skills": {
+      "follower": 1
+    }
+  },
+  "weapons": {
+    "bow": {
+      "maxProj": 1,
+      "dmgDealt": 66,
+      "targetAlive": true,
+      "shots": 8
+    },
+    "homing": {
+      "maxProj": 1,
+      "dmgDealt": 36,
+      "targetAlive": true,
+      "shots": 10
+    },
+    "shuriken": {
+      "maxProj": 1,
+      "dmgDealt": 60,
+      "targetAlive": true,
+      "shots": 15
+    },
+    "boomerang": {
+      "maxProj": 2,
+      "dmgDealt": 51,
+      "targetAlive": true,
+      "shots": 17
+    },
+    "bomb": {
+      "maxProj": 1,
+      "dmgDealt": 52,
+      "targetAlive": true,
+      "shots": 19
+    },
+    "crossbomb": {
+      "maxProj": 4,
+      "dmgDealt": 118,
+      "targetAlive": true,
+      "shots": 21
+    },
+    "javelin": {
+      "maxProj": 1,
+      "dmgDealt": 76,
+      "targetAlive": true,
+      "shots": 23
+    },
+    "fireball": {
+      "maxProj": 1,
+      "dmgDealt": 48,
+      "targetAlive": true,
+      "shots": 25
+    },
+    "laser": {
+      "maxProj": 1,
+      "dmgDealt": 38,
+      "targetAlive": true,
+      "shots": 27
+    },
+    "groundspike": {
+      "maxProj": 1,
+      "dmgDealt": 96,
+      "targetAlive": true,
+      "shots": 29
+    },
+    "saber": {
+      "maxProj": 1,
+      "dmgDealt": 90,
+      "targetAlive": true,
+      "shots": 32
+    },
+    "sickle": {
+      "maxProj": 2,
+      "dmgDealt": 28,
+      "targetAlive": true,
+      "shots": 34
+    }
+  },
+  "stress": {
+    "particles": 3010,
+    "projectiles": 18,
+    "hazards": 126,
+    "drawCalls": 21,
+    "cpuMs": 0.92,
+    "fps": 59
+  },
+  "stepCost": {
+    "msPerStep": 0.387,
+    "particles": 3326
+  },
+  "fullMatch": {
+    "endTime": 201,
+    "alive": 1,
+    "state": "win",
+    "log": [
+      {
+        "t": 0,
+        "alive": 12,
+        "zoneR": 48
+      },
+      {
+        "t": 30,
+        "alive": 6,
+        "zoneR": 48
+      },
+      {
+        "t": 60,
+        "alive": 4,
+        "zoneR": 30
+      },
+      {
+        "t": 90,
+        "alive": 4,
+        "zoneR": 21
+      },
+      {
+        "t": 120,
+        "alive": 2,
+        "zoneR": 14
+      },
+      {
+        "t": 150,
+        "alive": 2,
+        "zoneR": 8
+      },
+      {
+        "t": 180,
+        "alive": 2,
+        "zoneR": 4
+      }
+    ],
+    "maxBotLevel": 5
+  },
+  "deathState": "dead",
+  "afterRetry": {
+    "state": "playing",
+    "alive": 12,
+    "hp": 120
+  },
+  "errors": []
+}

@@ -1,0 +1,111 @@
+/* 한글 폰트는 scripts/subset_font.py 로 UI 글자만 남긴 경량본 (약 210KB) */
+@font-face { font-family: 'Gaegu'; font-weight: 400; font-display: swap; src: url('./assets/fonts/gaegu-latin-400.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-25FF; }
+@font-face { font-family: 'Gaegu'; font-weight: 700; font-display: swap; src: url('./assets/fonts/gaegu-latin-700.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-25FF; }
+@font-face { font-family: 'Gaegu'; font-weight: 400; font-display: swap; src: url('./assets/fonts/gaegu-korean-400.woff2') format('woff2'); unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7A3; }
+@font-face { font-family: 'Gaegu'; font-weight: 700; font-display: swap; src: url('./assets/fonts/gaegu-korean-700.woff2') format('woff2'); unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7A3; }
+
+:root {
+  --ink: #151515;
+  --paper: #f4f0e4;
+  --paper2: #fffaf0;
+  --red: #e8202a;
+  --gold: #f2c230;
+  --blue: #2a6df5;
+  --green: #2fae5f;
+  font-family: 'Gaegu', 'Comic Sans MS', 'Malgun Gothic', sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #e2dccd; color: var(--ink); }
+#app { position: fixed; inset: 0; }
+#game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+.hidden { display: none !important; }
+
+#labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.name-tag {
+  position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 14px; font-weight: 700; line-height: 1;
+  color: #333; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper);
+}
+.name-tag.me { color: var(--blue); }
+
+#hud { position: absolute; inset: 0; pointer-events: none; }
+.chip {
+  background: var(--paper2); border: 2.5px solid var(--ink); border-radius: 12px 14px 11px 13px;
+  padding: 2px 12px; font-size: 20px; box-shadow: 2px 3px 0 var(--ink);
+}
+#hud-top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; }
+#xp-wrap { display: flex; align-items: center; gap: 8px; }
+#xp-level { font-size: 22px; font-weight: 700; }
+#xp-bar { width: 300px; height: 18px; border: 2.5px solid var(--ink); border-radius: 9px; background: var(--paper2); overflow: hidden; box-shadow: 2px 3px 0 var(--ink); }
+#xp-fill { height: 100%; width: 0; background: var(--gold); }
+#zone-chip { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); font-size: 18px; }
+#zone-chip.danger { background: #ffe1dc; color: #a0141a; border-color: #a0141a; box-shadow: 2px 3px 0 #a0141a; }
+
+#feed { position: absolute; top: 12px; right: 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.feed-item { font-size: 17px; background: rgba(255, 250, 240, 0.9); border: 2px solid var(--ink); border-radius: 8px; padding: 1px 9px; }
+.feed-item.mine { border-color: var(--blue); color: var(--blue); font-weight: 700; }
+.feed-item i { font-style: normal; color: #888; margin: 0 5px; }
+
+#toast { position: absolute; top: 100px; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: 700; opacity: 0; transition: opacity 0.25s; text-shadow: 0 0 4px var(--paper), 0 0 4px var(--paper); }
+#toast.show { opacity: 1; }
+
+#loadout { position: absolute; left: 14px; bottom: 14px; max-width: 460px; }
+#hp-row { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+#hp-bar { width: 220px; height: 18px; border: 2.5px solid var(--ink); border-radius: 9px; background: var(--paper2); overflow: hidden; box-shadow: 2px 3px 0 var(--ink); }
+#hp-fill { height: 100%; width: 100%; background: var(--green); }
+#hp-fill.low { background: var(--red); }
+#weapon-name { font-size: 26px; font-weight: 700; margin: 6px 0 4px; }
+#skill-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.skill-chip { font-size: 15px; background: var(--paper2); border: 2px solid var(--ink); border-radius: 7px; padding: 0 6px; }
+#minimap { position: absolute; right: 14px; bottom: 34px; width: 150px; height: 150px; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--paper); box-shadow: 2px 3px 0 var(--ink); }
+#hint { position: absolute; right: 14px; bottom: 8px; font-size: 14px; color: #666; }
+
+.overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(226, 220, 205, 0.55); }
+#menu { background: rgba(226, 220, 205, 0.78); }
+.panel {
+  background: var(--paper2); border: 3px solid var(--ink); border-radius: 18px 22px 17px 21px; box-shadow: 5px 6px 0 var(--ink);
+  padding: 20px 28px; text-align: center; max-width: min(960px, 94vw); max-height: 94vh; overflow: auto;
+}
+.panel.small { min-width: 320px; }
+h1 { font-size: 64px; margin: 0; line-height: 1; letter-spacing: 1px; }
+h1 span { background: var(--ink); color: var(--paper2); padding: 0 10px; border-radius: 8px; }
+h2 { font-size: 34px; margin: 8px 0 4px; }
+.sub { font-size: 20px; margin: 4px 0 12px; color: #444; }
+.controls { font-size: 16px; color: #555; margin: 10px 0 0; }
+
+#weapon-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.wcard {
+  background: var(--paper); border: 2.5px solid var(--ink); border-radius: 10px; padding: 6px 4px 4px; cursor: pointer;
+  font-family: inherit; font-size: 18px; color: var(--ink); transition: transform 0.08s;
+}
+.wcard:hover { transform: translateY(-2px); }
+.wcard.sel { background: var(--ink); color: var(--paper2); }
+.wcard.sel svg * { stroke: var(--paper2); }
+.wcard svg { width: 56px; height: 40px; display: block; margin: 0 auto 2px; }
+#weapon-detail { margin: 12px auto 10px; font-size: 19px; min-height: 64px; }
+.stat-row { display: inline-flex; gap: 14px; margin-top: 4px; font-size: 17px; }
+.pips { letter-spacing: 1px; }
+
+.btn {
+  font-family: inherit; font-size: 24px; font-weight: 700; padding: 6px 22px; margin: 6px; cursor: pointer;
+  background: var(--paper2); color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; box-shadow: 3px 4px 0 var(--ink);
+}
+.btn:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.primary { background: var(--gold); }
+kbd { font-family: inherit; font-size: 15px; border: 1.5px solid currentColor; border-radius: 5px; padding: 0 5px; margin-left: 6px; opacity: 0.7; }
+
+#cards { display: flex; gap: 14px; justify-content: center; }
+.card {
+  width: 220px; min-height: 190px; background: var(--paper); border: 3px solid var(--ink); border-radius: 14px; padding: 12px;
+  cursor: pointer; font-family: inherit; color: var(--ink); text-align: left; display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 3px 4px 0 var(--ink); transition: transform 0.08s;
+}
+.card:hover { transform: translateY(-4px); background: #fff3c4; }
+.card .key { font-size: 15px; color: #666; }
+.card .tag { font-size: 14px; align-self: flex-start; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 6px; }
+.card .name { font-size: 27px; font-weight: 700; line-height: 1.05; }
+.card .desc { font-size: 18px; line-height: 1.2; flex: 1; }
+.card .stack { font-size: 15px; color: #555; }
+#result-stats { font-size: 22px; margin: 6px 0 12px; line-height: 1.4; }
+
+#debug { position: absolute; left: 10px; top: 10px; margin: 0; font: 12px/1.35 ui-monospace, monospace; background: rgba(0, 0, 0, 0.72); color: #9f9; padding: 6px 8px; border-radius: 6px; pointer-events: none; }
