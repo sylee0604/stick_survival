@@ -23,8 +23,7 @@ const game = new Game(input, audio, {
     renderCards(game, choices, (i) => pick(i));
     show('levelup', true);
   },
-  onEnd: (win) => showResult(win),
-  onZone: (t) => hud.showToast(t),
+  onEnd: () => showResult(),
   onToast: (t) => hud.showToast(t),
 });
 
@@ -69,13 +68,19 @@ function pick(i: number): void {
   show('levelup', false);
 }
 
-function showResult(win: boolean): void {
+function showResult(): void {
   const p = game.player;
   const t = Math.floor(game.time);
-  $('result-title').textContent = win ? '최후의 졸라맨!' : `#${game.rankAtDeath}위`;
-  $('result-sub').textContent = win ? '12명 중 1위로 살아남았다' : '다음엔 더 오래 버텨보자';
-  $('result-stats').innerHTML = `처치 <b>${p.kills}</b> · 레벨 <b>${p.level}</b> · 생존 <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b><br/>무기 <b>${WEAPONS[p.weapon].name}</b>`;
+  const best = Math.max(t, Number(localStorage.getItem('stick_best') ?? 0) || 0);
+  try { localStorage.setItem('stick_best', String(best)); } catch { /* 저장 불가 환경 무시 */ }
+  $('result-title').textContent = `${fmt(t)} 생존`;
+  $('result-sub').textContent = t >= best ? '최고 기록!' : `최고 기록 ${fmt(best)}`;
+  $('result-stats').innerHTML = `처치 <b>${p.kills}</b> · 레벨 <b>${p.level}</b> · 위협 단계 <b>${game.threat()}</b><br/>무기 <b>${WEAPONS[p.weapon].name}</b>`;
   show('result', true);
+}
+
+function fmt(t: number): string {
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 }
 
 $('start-btn').addEventListener('click', start);
@@ -93,7 +98,7 @@ let debugOn = false;
 function handleKeys(): void {
   for (const code of input.consumePressed()) {
     if (code === 'F3') { debugOn = !debugOn; show('debug', debugOn); }
-    if (code === 'KeyM' && game.state !== 'dead' && game.state !== 'win' && game.state !== 'menu') hud.showToast(audio.toggleMute() ? '소리 끔' : '소리 켬');
+    if (code === 'KeyM' && game.state !== 'dead' && game.state !== 'menu') hud.showToast(audio.toggleMute() ? '소리 끔' : '소리 켬');
     switch (game.state) {
       case 'menu':
         if (code === 'Enter') start();
@@ -116,7 +121,6 @@ function handleKeys(): void {
         if (code === 'Digit3' || code === 'Numpad3') pick(2);
         break;
       case 'dead':
-      case 'win':
         if (code === 'KeyR' && !$('result').classList.contains('hidden')) start();
         if (code === 'KeyM' && !$('result').classList.contains('hidden')) toMenu();
         break;
@@ -152,6 +156,9 @@ function tick(now: number): void {
   if (game.fighters.length) {
     const [wx, wy] = view.screenToWorld(input.mouseX, input.mouseY);
     game.mouseWX = wx; game.mouseWY = wy;
+    const [hw, hh] = view.halfExtents();
+    game.viewHalfW = hw; game.viewHalfH = hh;
+    game.camX = view.camX; game.camY = view.camY;
   }
   const t0 = performance.now();
   if (game.state === 'playing' || game.state === 'dead') {
@@ -177,8 +184,8 @@ function publish(): void {
     frame, state: game.state, fps: Math.round(fpsEma), cpuMs: +frameMs.toFixed(2), quality: game.quality,
     drawCalls: info.calls, triangles: info.triangles,
     counts: { projectiles: game.proj.count, particles: game.parts.count, hazards: game.haz.count, pickups: game.picks.count },
-    alive: game.fighters.length ? game.aliveCount() : 0, time: +game.time.toFixed(2), zoneR: +game.zone.r.toFixed(2),
-    player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: +p.hp.toFixed(1), level: p.level, kills: p.kills, alive: p.alive, weapon: WEAPONS[p.weapon].id, skills: { ...p.skills } } : null,
+    enemies: game.fighters.length ? game.enemyCount() : 0, time: +game.time.toFixed(2), threat: game.fighters.length ? game.threat() : 0, viewHalfH: +game.viewHalfH.toFixed(2), spawn: { ...game.stats },
+    player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: +p.hp.toFixed(1), maxHp: p.maxHp, xpNext: p.xpNext, level: p.level, kills: p.kills, alive: p.alive, weapon: WEAPONS[p.weapon].id, skills: { ...p.skills } } : null,
     shots: game.stats.shots,
   };
   window.__STICK_DIAG__ = d;

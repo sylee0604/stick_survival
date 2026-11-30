@@ -1,6 +1,6 @@
 # stick survival
 
-탑다운 졸라맨 배틀로얄 (PC 웹, 봇 11명 vs 나). Three.js + Vite + TypeScript.
+탑다운 졸라맨 무한 생존 (PC 웹). 고정 맵에서 화면 밖으로부터 끝없이 몰려오는 졸라맨을 버텨라. Three.js + Vite + TypeScript.
 
 ## 실행
 ```bash
@@ -27,9 +27,9 @@ npm run build      # dist/ 에 배포용 빌드
 src/
   data/weapons.ts   무기 12종 수치
   data/skills.ts    스킬 26종 정의
-  game/game.ts      매치 진행, 공격, 투사체, 피해, 픽업, 파티클
-  game/bots.ts      봇 AI (표적 선정, 예측 사격, 구역 회피, 파밍)
-  game/world.ts     장애물, 안전구역, 공간 격자
+  game/game.ts      적 스폰(화면 밖)·정예, 공격, 투사체, 피해, 픽업, 파티클
+  game/bots.ts      적 AI (추적, 거리 유지·옆걸음, 예측 사격, 화면 안에서만 사격)
+  game/world.ts     장애물, 공간 격자
   game/pools.ts     고정 크기 SoA 풀 (투사체 3000 / 파티클 6000 / 장판 800 / 픽업 900)
   render/view.ts    종류별 InstancedMesh 배치 렌더 (드로우콜 약 21)
   ui/hud.ts         HUD, 미니맵, 킬피드, 레벨업 카드

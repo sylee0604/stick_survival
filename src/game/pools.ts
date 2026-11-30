@@ -1,6 +1,15 @@
 // 고정 크기 SoA 풀. 게임 중 객체 할당 없음 → GC 끊김 방지.
 // 제거는 swap-remove(마지막 원소를 빈자리로 이동) 이라 순회 시 i-- 처리 필요.
 
+/** 대상별 1회 타격 기록 (최대 64명) */
+export function wasHit(lo: Uint32Array, hi: Uint32Array, i: number, id: number): boolean {
+  return id < 32 ? ((lo[i] >>> id) & 1) === 1 : ((hi[i] >>> (id - 32)) & 1) === 1;
+}
+export function markHit(lo: Uint32Array, hi: Uint32Array, i: number, id: number): void {
+  if (id < 32) lo[i] = lo[i] | (1 << id);
+  else hi[i] = hi[i] | (1 << (id - 32));
+}
+
 abstract class SoA {
   count = 0;
   protected cols: (Float32Array | Int32Array | Uint32Array)[] = [];
@@ -50,7 +59,7 @@ export class Projectiles extends SoA {
   life = this.f(); maxLife = this.f(); t = this.f();
   dmg = this.f(); size = this.f(); hitR = this.f(); aoe = this.f(); trail = this.f();
   owner = this.n(); weapon = this.n(); pierce = this.n(); flags = this.n(); color = this.u();
-  hitMask = this.u(); spin = this.f();
+  hitLo = this.u(); hitHi = this.u(); spin = this.f();
 
   spawn(x: number, y: number, ang: number, speed: number, life: number, dmg: number, owner: number, weapon: number, flags: number, color: number, size: number, hitR: number, pierce: number, aoe: number): number {
     const i = this.alloc();
@@ -61,7 +70,7 @@ export class Projectiles extends SoA {
     this.life[i] = life; this.maxLife[i] = life; this.t[i] = 0;
     this.dmg[i] = dmg; this.owner[i] = owner; this.weapon[i] = weapon; this.flags[i] = flags;
     this.color[i] = color; this.size[i] = size; this.hitR[i] = hitR; this.pierce[i] = pierce; this.aoe[i] = aoe;
-    this.hitMask[i] = 0; this.trail[i] = 0; this.spin[i] = 0;
+    this.hitLo[i] = 0; this.hitHi[i] = 0; this.trail[i] = 0; this.spin[i] = 0;
     return i;
   }
 }
@@ -85,13 +94,13 @@ export class Particles extends SoA {
 
 export class Hazards extends SoA {
   x = this.f(); y = this.f(); life = this.f(); dmg = this.f(); rot = this.f(); grow = this.f();
-  owner = this.n(); hitMask = this.u();
+  owner = this.n(); hitLo = this.u(); hitHi = this.u();
 
   spawn(x: number, y: number, life: number, dmg: number, owner: number, rot: number): void {
     const i = this.alloc();
     if (i < 0) return;
     this.x[i] = x; this.y[i] = y; this.life[i] = life; this.dmg[i] = dmg; this.owner[i] = owner;
-    this.hitMask[i] = 0; this.rot[i] = rot; this.grow[i] = 0;
+    this.hitLo[i] = 0; this.hitHi[i] = 0; this.rot[i] = rot; this.grow[i] = 0;
   }
 }
 

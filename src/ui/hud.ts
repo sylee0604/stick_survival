@@ -69,21 +69,21 @@ export class Hud {
   update(g: Game, dt: number): void {
     const p = g.player;
     if (!p) return;
-    this.set(this.alive, 'alive', String(g.aliveCount()));
+    const tt = Math.floor(g.time);
+    this.set(this.alive, 'alive', `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`);
     this.set(this.level, 'level', String(p.level));
     this.set(this.kills, 'kills', String(p.kills));
-    this.xpFill.style.width = `${p.level >= 20 ? 100 : (p.xp / p.xpNext) * 100}%`;
+    this.xpFill.style.width = `${p.level >= 40 ? 100 : (p.xp / p.xpNext) * 100}%`;
     const hpk = Math.max(0, p.hp / p.maxHp);
     this.hpFill.style.width = `${hpk * 100}%`;
     this.hpFill.classList.toggle('low', hpk < 0.3);
     this.set(this.hpText, 'hp', `${Math.ceil(Math.max(0, p.hp))}/${p.maxHp}`);
     this.set(this.weaponName, 'wn', WEAPONS[p.weapon].name);
 
-    const z = g.zone;
-    const t = Math.max(0, Math.ceil(z.timer));
-    const label = z.shrinking ? `축소 중… ${t}초` : z.toR < 1 && z.phase >= 6 ? '최종 구역' : `축소까지 ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-    if (this.last.zone !== label) { this.zoneChip.innerHTML = `안전구역 <b>${label}</b>`; this.last.zone = label; }
-    this.zoneChip.classList.toggle('danger', z.shrinking || g.zone.outside(p.x, p.y));
+    const eIn = Math.ceil(g.eliteIn());
+    const label = `위협 ${g.threat()}단계 · 적 ${g.enemyCount()} · 정예까지 ${eIn}초`;
+    if (this.last.zone !== label) { this.zoneChip.innerHTML = label.replace(/(\d+)/g, '<b>$1</b>'); this.last.zone = label; }
+    this.zoneChip.classList.toggle('danger', eIn <= 5);
     void this.zoneTime;
 
     const key = Object.entries(p.skills).map(([k, v]) => `${k}${v}`).join(',');
@@ -112,13 +112,12 @@ export class Hud {
     c.beginPath(); c.arc(S / 2, S / 2, ARENA_R * k, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#bdb5a3';
     for (const o of g.obstacles) c.fillRect(tx(o.x - o.hw), ty(o.y + o.hh), o.hw * 2 * k, o.hh * 2 * k);
-    const z = g.zone;
-    c.strokeStyle = '#e8202a'; c.lineWidth = 2;
-    c.beginPath(); c.arc(tx(z.cx), ty(z.cy), Math.max(0.5, z.r * k), 0, Math.PI * 2); c.stroke();
-    if (z.toR < z.r - 0.1) {
-      c.strokeStyle = '#333'; c.lineWidth = 1; c.setLineDash([3, 3]);
-      c.beginPath(); c.arc(tx(z.toCx), ty(z.toCy), Math.max(0.5, z.toR * k), 0, Math.PI * 2); c.stroke();
-      c.setLineDash([]);
+    for (let i = 1; i < g.fighters.length; i++) {
+      const e = g.fighters[i];
+      if (!e.alive) continue;
+      c.fillStyle = e.elite ? '#f0a020' : '#e8483b';
+      const r = e.elite ? 3.5 : 2;
+      c.fillRect(tx(e.x) - r, ty(e.y) - r, r * 2, r * 2);
     }
     const p = g.player;
     if (p.alive) {

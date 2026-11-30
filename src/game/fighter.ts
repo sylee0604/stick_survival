@@ -5,11 +5,11 @@ import { MAX_FIGHTERS } from './types';
 
 export const BASE_HP = 120;
 export const BASE_SPEED = 6.2;
-export const MAX_LEVEL = 20;
+export const MAX_LEVEL = 40;
 
 export function createFighter(idx: number, isPlayer: boolean, name: string, accent: number, weapon: number, bot: BotBrain | null): Fighter {
   return {
-    idx, isPlayer, name, accent,
+    idx, isPlayer, elite: false, name, accent,
     x: 0, y: 0, vx: 0, vy: 0, radius: 0.6,
     hp: BASE_HP, maxHp: BASE_HP, alive: true,
     facing: 0, aim: 0, weapon, cooldown: 0.5,
@@ -23,7 +23,8 @@ export function createFighter(idx: number, isPlayer: boolean, name: string, acce
 }
 
 export function xpFor(level: number): number {
-  return Math.round(40 + level * 24 + level * level * 1.5);
+  // 이전(40 + 24L + 1.5L²)보다 모든 레벨에서 낮음: Lv1 29(←64), Lv10 178(←430), Lv20 458(←1120)
+  return Math.round(18 + level * 10 + level * level * 0.6);
 }
 
 export function recomputeStats(f: Fighter): void {
@@ -33,7 +34,7 @@ export function recomputeStats(f: Fighter): void {
     for (let k = 0; k < f.skills[id]; k++) def.apply(s);
   }
   f.stats = s;
-  const newMax = Math.max(40, BASE_HP + s.maxHpBonus);
+  const newMax = Math.max(40, BASE_HP + s.maxHpBonus + WEAPONS[f.weapon].hpBonus);
   const diff = newMax - f.maxHp;
   f.maxHp = newMax;
   if (diff > 0) f.hp += diff;
@@ -66,16 +67,14 @@ export function rollChoices(f: Fighter, rng: () => number, n = 3): SkillDef[] {
   const out: SkillDef[] = [];
   while (out.length < n && pool.length > 0) {
     let pick = 0;
-    if (f.isPlayer) {
-      pick = Math.floor(rng() * pool.length);
-    } else {
-      let total = 0;
-      for (const s of pool) total += s.botWeight;
-      let r = rng() * total;
-      for (let i = 0; i < pool.length; i++) {
-        r -= pool[i].botWeight;
-        if (r <= 0) { pick = i; break; }
-      }
+    // 플레이어: 사거리·시야 확장은 2배 확률, 나머지 균등
+    const weight = (s: SkillDef) => (f.isPlayer ? (s.id === 'range' ? 2 : 1) : s.botWeight);
+    let total = 0;
+    for (const s of pool) total += weight(s);
+    let r = rng() * total;
+    for (let i = 0; i < pool.length; i++) {
+      r -= weight(pool[i]);
+      if (r <= 0) { pick = i; break; }
     }
     out.push(pool[pick]);
     pool.splice(pick, 1);
@@ -92,4 +91,5 @@ export function learnSkill(f: Fighter, id: string): void {
 export function setWeapon(f: Fighter, weapon: number): void {
   f.weapon = weapon;
   f.cooldown = Math.min(f.cooldown, 0.3);
+  if (f.isPlayer) recomputeStats(f);
 }

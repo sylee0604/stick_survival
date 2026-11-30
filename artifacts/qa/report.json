@@ -1,148 +1,99 @@
 {
-  "started": "playing",
-  "moveDx": 4.28,
-  "shotsWhileHolding": 3,
-  "projectilesInFlight": 2,
-  "levelupState": "levelup",
-  "afterPick": {
+  "start": {
     "state": "playing",
-    "skills": {
-      "follower": 1
-    }
+    "maxHp": 120,
+    "xpNext": 29
   },
-  "weapons": {
-    "bow": {
-      "maxProj": 1,
-      "dmgDealt": 66,
-      "targetAlive": true,
-      "shots": 8
-    },
-    "homing": {
-      "maxProj": 1,
-      "dmgDealt": 36,
-      "targetAlive": true,
-      "shots": 10
-    },
-    "shuriken": {
-      "maxProj": 1,
-      "dmgDealt": 60,
-      "targetAlive": true,
-      "shots": 15
-    },
-    "boomerang": {
-      "maxProj": 2,
-      "dmgDealt": 51,
-      "targetAlive": true,
-      "shots": 17
-    },
-    "bomb": {
-      "maxProj": 1,
-      "dmgDealt": 52,
-      "targetAlive": true,
-      "shots": 19
-    },
-    "crossbomb": {
-      "maxProj": 4,
-      "dmgDealt": 118,
-      "targetAlive": true,
-      "shots": 21
-    },
-    "javelin": {
-      "maxProj": 1,
-      "dmgDealt": 76,
-      "targetAlive": true,
-      "shots": 23
-    },
-    "fireball": {
-      "maxProj": 1,
-      "dmgDealt": 48,
-      "targetAlive": true,
-      "shots": 25
-    },
-    "laser": {
-      "maxProj": 1,
-      "dmgDealt": 38,
-      "targetAlive": true,
-      "shots": 27
-    },
-    "groundspike": {
-      "maxProj": 1,
-      "dmgDealt": 96,
-      "targetAlive": true,
-      "shots": 29
-    },
-    "saber": {
-      "maxProj": 1,
-      "dmgDealt": 90,
-      "targetAlive": true,
-      "shots": 32
-    },
-    "sickle": {
-      "maxProj": 2,
-      "dmgDealt": 28,
-      "targetAlive": true,
-      "shots": 34
-    }
+  "moveDx": 3.56,
+  "shots": 2,
+  "spawn": {
+    "time": 22,
+    "enemies": 5,
+    "shots": 2,
+    "spawned": 5,
+    "spawnedOnScreen": 0,
+    "hearts": 0,
+    "kills": 0
   },
-  "stress": {
-    "particles": 3010,
-    "projectiles": 18,
-    "hazards": 126,
-    "drawCalls": 21,
-    "cpuMs": 0.92,
-    "fps": 59
+  "hearts": {
+    "kills": 3,
+    "heartsDropped": 3
   },
-  "stepCost": {
-    "msPerStep": 0.387,
-    "particles": 3326
+  "levelupState": "levelup",
+  "rangeVision": {
+    "before": 11.19,
+    "after": 15.97
   },
-  "fullMatch": {
-    "endTime": 201,
-    "alive": 1,
-    "state": "win",
+  "saber": {
+    "maxHp": 140,
+    "hp": 140,
+    "speedRatio": 1.2
+  },
+  "long": {
     "log": [
       {
         "t": 0,
-        "alive": 12,
-        "zoneR": 48
+        "enemies": 0,
+        "kills": 0,
+        "proj": 0,
+        "parts": 0
       },
       {
         "t": 30,
-        "alive": 6,
-        "zoneR": 48
+        "enemies": 3,
+        "kills": 16,
+        "proj": 5,
+        "parts": 0
       },
       {
         "t": 60,
-        "alive": 4,
-        "zoneR": 30
+        "enemies": 7,
+        "kills": 47,
+        "proj": 10,
+        "parts": 58
       },
       {
         "t": 90,
-        "alive": 4,
-        "zoneR": 21
+        "enemies": 8,
+        "kills": 87,
+        "proj": 14,
+        "parts": 172
       },
       {
         "t": 120,
-        "alive": 2,
-        "zoneR": 14
+        "enemies": 16,
+        "kills": 144,
+        "proj": 24,
+        "parts": 88
       },
       {
         "t": 150,
-        "alive": 2,
-        "zoneR": 8
-      },
-      {
-        "t": 180,
-        "alive": 2,
-        "zoneR": 4
+        "enemies": 11,
+        "kills": 226,
+        "proj": 31,
+        "parts": 132
       }
     ],
-    "maxBotLevel": 5
+    "final": {
+      "enemies": 14,
+      "kills": 324,
+      "hearts": 324,
+      "spawned": 338,
+      "spawnedOnScreen": 0,
+      "level": 19
+    },
+    "worstStepMs": 5.7
+  },
+  "stress": {
+    "enemies": 13,
+    "particles": 3216,
+    "projectiles": 22,
+    "drawCalls": 25,
+    "cpuMs": 1.23
   },
   "deathState": "dead",
   "afterRetry": {
     "state": "playing",
-    "alive": 12,
     "hp": 120
   },
   "errors": []

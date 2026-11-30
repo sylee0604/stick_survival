@@ -17,6 +17,7 @@ export interface BotBrain {
 export interface Fighter {
   idx: number;
   isPlayer: boolean;
+  elite: boolean;
   name: string;
   accent: number;
   x: number;
@@ -55,4 +56,4 @@ export interface Fighter {
   zoneTick: number;
 }
 
-export const MAX_FIGHTERS = 12;
+export const MAX_FIGHTERS = 64; // 0 = 플레이어, 1..63 = 적 슬롯

@@ -5,84 +5,14 @@ export interface Rect {
   hh: number;
 }
 
-export const ARENA_R = 44;
-
-export class Zone {
-  cx = 0; cy = 0; r = ARENA_R + 4;
-  fromCx = 0; fromCy = 0; fromR = ARENA_R + 4;
-  toCx = 0; toCy = 0; toR = ARENA_R + 4;
-  phase = 0;
-  timer = 0;
-  shrinking = false;
-  dps = 0;
-
-  static readonly WAIT = [40, 22, 20, 18, 16, 14];
-  static readonly SHRINK = 10;
-  static readonly RADII = [30, 21, 14, 8, 4, 0.5];
-  static readonly DPS = [6, 10, 14, 20, 28, 40];
-
-  reset(): void {
-    this.cx = this.cy = 0;
-    this.r = this.fromR = this.toR = ARENA_R + 4;
-    this.phase = 0;
-    this.timer = Zone.WAIT[0];
-    this.shrinking = false;
-    this.dps = 0;
-    this.toCx = this.toCy = 0;
-  }
-
-  /** 다음 구역 중심 선택 (현재 구역 안에 들어가도록) */
-  private pickNext(rng: () => number): void {
-    const nr = Zone.RADII[Math.min(this.phase, Zone.RADII.length - 1)];
-    const slack = Math.max(0, Math.min(this.r, ARENA_R) - nr) * 0.6;
-    const a = rng() * Math.PI * 2;
-    const d = Math.sqrt(rng()) * slack;
-    this.toCx = this.cx + Math.cos(a) * d;
-    this.toCy = this.cy + Math.sin(a) * d;
-    this.toR = nr;
-  }
-
-  update(dt: number, rng: () => number): 'shrink-start' | 'shrink-end' | null {
-    this.timer -= dt;
-    let ev: 'shrink-start' | 'shrink-end' | null = null;
-    if (!this.shrinking) {
-      if (this.phase === 0 && this.toR > ARENA_R) this.pickNext(rng);
-      if (this.timer <= 0 && this.phase < Zone.RADII.length) {
-        this.shrinking = true;
-        this.timer = Zone.SHRINK;
-        this.fromCx = this.cx; this.fromCy = this.cy; this.fromR = this.r;
-        this.dps = Zone.DPS[this.phase];
-        ev = 'shrink-start';
-      }
-    } else {
-      const k = 1 - Math.max(0, this.timer) / Zone.SHRINK;
-      this.cx = this.fromCx + (this.toCx - this.fromCx) * k;
-      this.cy = this.fromCy + (this.toCy - this.fromCy) * k;
-      this.r = this.fromR + (this.toR - this.fromR) * k;
-      if (this.timer <= 0) {
-        this.shrinking = false;
-        this.phase += 1;
-        this.timer = Zone.WAIT[Math.min(this.phase, Zone.WAIT.length - 1)];
-        if (this.phase < Zone.RADII.length) this.pickNext(rng);
-        ev = 'shrink-end';
-      }
-    }
-    return ev;
-  }
-
-  outside(x: number, y: number): boolean {
-    const dx = x - this.cx;
-    const dy = y - this.cy;
-    return dx * dx + dy * dy > this.r * this.r;
-  }
-}
+export const ARENA_R = 46; // 고정 크기 원형 맵
 
 export function makeObstacles(rng: () => number): Rect[] {
   const out: Rect[] = [];
   let guard = 0;
-  while (out.length < 16 && guard++ < 400) {
+  while (out.length < 20 && guard++ < 500) {
     const a = rng() * Math.PI * 2;
-    const d = 6 + Math.sqrt(rng()) * 32;
+    const d = 6 + Math.sqrt(rng()) * 35;
     const x = Math.cos(a) * d;
     const y = Math.sin(a) * d;
     const long = rng() < 0.5;

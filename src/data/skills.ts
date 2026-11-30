@@ -66,7 +66,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'atk', name: '공격력 증가', tag: '능력치', desc: '공격력 +15%', max: 5, botWeight: 2, apply: (s) => { s.atkMul *= 1.15; } },
   { id: 'hp', name: '체력 증가', tag: '능력치', desc: '최대 체력 +20, 즉시 회복', max: 5, botWeight: 2, apply: (s) => { s.maxHpBonus += 20; } },
   { id: 'def', name: '방어력 증가', tag: '능력치', desc: '받는 피해 -12%', max: 4, botWeight: 2, apply: (s) => { s.dmgTakenMul *= 0.88; } },
-  { id: 'range', name: '사거리 증가', tag: '능력치', desc: '사거리 +15%', max: 4, botWeight: 2, apply: (s) => { s.rangeMul *= 1.15; } },
+  { id: 'range', name: '사거리·시야 확장', tag: '능력치', desc: '사거리 +15%, 화면에 보이는 맵 범위도 넓어진다', max: 5, botWeight: 2, apply: (s) => { s.rangeMul *= 1.15; } },
   { id: 'speed', name: '이동속도 증가', tag: '능력치', desc: '이동속도 +10%', max: 4, botWeight: 2, apply: (s) => { s.moveMul *= 1.1; } },
   { id: 'rate', name: '공격속도 증가', tag: '능력치', desc: '공격 간격 -12%', max: 4, botWeight: 2, apply: (s) => { s.fireRateMul *= 0.88; } },
   { id: 'all', name: '전 능력치 업', tag: '능력치', desc: '공격·방어·이동·체력 소폭 증가', max: 3, botWeight: 3, apply: (s) => { s.atkMul *= 1.06; s.dmgTakenMul *= 0.95; s.moveMul *= 1.04; s.maxHpBonus += 8; } },

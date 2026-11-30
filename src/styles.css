@@ -27,6 +27,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e2dccd; col
   color: #333; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper);
 }
 .name-tag.me { color: var(--blue); }
+.name-tag.elite { color: #b86e00; font-size: 16px; }
 
 #hud { position: absolute; inset: 0; pointer-events: none; }
 .chip {
@@ -39,7 +40,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e2dccd; col
 #xp-bar { width: 300px; height: 18px; border: 2.5px solid var(--ink); border-radius: 9px; background: var(--paper2); overflow: hidden; box-shadow: 2px 3px 0 var(--ink); }
 #xp-fill { height: 100%; width: 0; background: var(--gold); }
 #zone-chip { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); font-size: 18px; }
-#zone-chip.danger { background: #ffe1dc; color: #a0141a; border-color: #a0141a; box-shadow: 2px 3px 0 #a0141a; }
+#zone-chip.danger { background: #fff0c8; color: #8a5200; border-color: #8a5200; box-shadow: 2px 3px 0 #8a5200; }
 
 #feed { position: absolute; top: 12px; right: 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
 .feed-item { font-size: 17px; background: rgba(255, 250, 240, 0.9); border: 2px solid var(--ink); border-radius: 8px; padding: 1px 9px; }

@@ -10,19 +10,21 @@ THREE.ColorManagement.enabled = false; // 색 변환 없이 그대로 (가볍고
 
 const PAPER = 0xf4f0e4;
 const PAPER_OUT = 0xe2dccd;
-const VIEW_H = 21;
+const BASE_VIEW_H = 21;
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.OrthographicCamera;
-  private viewW = VIEW_H;
+  private viewH = BASE_VIEW_H;
+  private viewW = BASE_VIEW_H;
+  /** 목표 시야 높이: 사거리 배율에 따라 넓어짐 */
+  targetViewH = BASE_VIEW_H;
   private width = 1;
   private height = 1;
   camX = 0;
   camY = 0;
   maxDpr = 1.5;
-  private readonly zoneMat: THREE.ShaderMaterial;
   private obstaclesBuilt = -1;
   private readonly labels: HTMLDivElement[] = [];
   private readonly labelText: string[] = [];
@@ -33,13 +35,13 @@ export class View {
     hazard: new Batch(Geo.spikeCluster(), 800, 1.0),
     crystalOutline: new Batch(Geo.diamond(), 400, 1.1),
     crystal: new Batch(Geo.diamond(), 400, 1.11),
-    orb: new Batch(Geo.circle(), 400, 1.12),
-    heart: new Batch(Geo.heart(), 60, 1.13),
+    orb: new Batch(Geo.circle(), 1200, 1.12),
+    heart: new Batch(Geo.heart(), 400, 1.13),
     crateOutline: new Batch(Geo.quad(), 12, 1.14),
     crateFill: new Batch(Geo.quad(), 12, 1.15),
-    arms: new Batch(Geo.bar(), 48, 3.1),
-    body: new Batch(Geo.circle(), 24, 3.0),
-    ring: new Batch(Geo.ring(0.84), 48, 3.05),
+    arms: new Batch(Geo.bar(), 140, 3.1),
+    body: new Batch(Geo.circle(), 80, 3.0),
+    ring: new Batch(Geo.ring(0.84), 140, 3.05),
     aim: new Batch(Geo.circle(), 8, 2.5),
     beam: new Batch(Geo.quad(), 300, 3.9),
     slash: new Batch(Geo.slash(), 100, 3.9),
@@ -53,8 +55,8 @@ export class View {
     } as Record<ShapeId, Batch>,
     pq: new Batch(Geo.quad(), 6000, 5),
     pbar: new Batch(Geo.bar(), 400, 5.01),
-    hpBg: new Batch(Geo.bar(), 12, 6),
-    hpFg: new Batch(Geo.bar(), 12, 6.01),
+    hpBg: new Batch(Geo.bar(), 70, 6),
+    hpFg: new Batch(Geo.bar(), 70, 6.01),
   };
   private readonly dynamic: Batch[];
 
@@ -81,36 +83,6 @@ export class View {
     border.position.z = 0.1;
     this.scene.add(border);
 
-    // 안전구역 (셰이더 1개: 바깥 붉은 빗금 + 경계선 + 다음 구역 점선)
-    this.zoneMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
-        c: { value: new THREE.Vector2() }, r: { value: 99 },
-        nc: { value: new THREE.Vector2() }, nr: { value: 99 }, showNext: { value: 0 },
-      },
-      vertexShader: 'varying vec2 vp; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vp = w.xy; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `varying vec2 vp; uniform vec2 c; uniform float r; uniform vec2 nc; uniform float nr; uniform float showNext;
-        void main(){
-          float d = distance(vp, c);
-          vec4 col = vec4(0.0);
-          if (d > r) {
-            float hatch = step(0.5, fract((vp.x + vp.y) * 0.9));
-            col = vec4(0.86, 0.16, 0.14, 0.10 + 0.08 * hatch);
-            if (d < r + 0.22) col = vec4(0.86, 0.16, 0.14, 0.9);
-          }
-          float dn = abs(distance(vp, nc) - nr);
-          if (showNext > 0.5 && dn < 0.09) {
-            float dash = step(0.5, fract(atan(vp.y - nc.y, vp.x - nc.x) * nr * 0.6));
-            if (dash > 0.5) col = vec4(0.15, 0.15, 0.15, 0.55);
-          }
-          if (col.a <= 0.0) discard;
-          gl_FragColor = col;
-        }`,
-    });
-    const zonePlane = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), this.zoneMat);
-    zonePlane.position.z = 0.6;
-    this.scene.add(zonePlane);
 
     const all: Batch[] = [];
     for (const [k, v] of Object.entries(this.b)) {
@@ -132,19 +104,19 @@ export class View {
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h, false);
     }
-    this.viewW = (VIEW_H * w) / h;
+    this.viewW = (this.viewH * w) / h;
     const cam = this.camera;
     cam.left = -this.viewW / 2; cam.right = this.viewW / 2;
-    cam.top = VIEW_H / 2; cam.bottom = -VIEW_H / 2;
+    cam.top = this.viewH / 2; cam.bottom = -this.viewH / 2;
     cam.updateProjectionMatrix();
   }
 
   worldToScreen(x: number, y: number): [number, number] {
-    return [((x - this.camera.position.x) / this.viewW + 0.5) * this.width, (0.5 - (y - this.camera.position.y) / VIEW_H) * this.height];
+    return [((x - this.camera.position.x) / this.viewW + 0.5) * this.width, (0.5 - (y - this.camera.position.y) / this.viewH) * this.height];
   }
 
   screenToWorld(sx: number, sy: number): [number, number] {
-    return [this.camX + (sx / this.width - 0.5) * this.viewW, this.camY - (sy / this.height - 0.5) * VIEW_H];
+    return [this.camX + (sx / this.width - 0.5) * this.viewW, this.camY - (sy / this.height - 0.5) * this.viewH];
   }
 
   private buildObstacles(g: Game): void {
@@ -157,7 +129,15 @@ export class View {
     obOutline.end(); obFill.end();
   }
 
+  /** 시야 절반 크기 (게임의 화면 밖 판정용) */
+  halfExtents(): [number, number] {
+    return [this.viewW / 2, this.viewH / 2];
+  }
+
   render(g: Game, dt: number, obstaclesVersion: number): void {
+    const p0 = g.player;
+    if (p0) this.targetViewH = BASE_VIEW_H * Math.sqrt(Math.max(1, p0.stats.rangeMul));
+    this.viewH += (this.targetViewH - this.viewH) * (1 - Math.exp(-dt * 3));
     this.resize();
     if (this.obstaclesBuilt !== obstaclesVersion) { this.buildObstacles(g); this.obstaclesBuilt = obstaclesVersion; }
     const p = g.player;
@@ -170,12 +150,6 @@ export class View {
     this.camera.position.x = this.camX + (sh ? (Math.random() - 0.5) * sh : 0);
     this.camera.position.y = this.camY + (sh ? (Math.random() - 0.5) * sh : 0);
 
-    const z = g.zone;
-    this.zoneMat.uniforms.c.value.set(z.cx, z.cy);
-    this.zoneMat.uniforms.r.value = z.r > ARENA_R + 0.5 ? 999 : z.r;
-    this.zoneMat.uniforms.nc.value.set(z.toCx, z.toCy);
-    this.zoneMat.uniforms.nr.value = z.toR;
-    this.zoneMat.uniforms.showNext.value = z.toR < z.r - 0.1 ? 1 : 0;
 
     for (const bt of this.dynamic) bt.begin();
     this.drawHazards(g);
@@ -276,11 +250,11 @@ export class View {
         ring.push(px, py, 0, 0.34, 0.34, f.accent);
       }
       // 체력 바
-      const bw = 1.4;
+      const bw = f.elite ? 2.2 : 1.4;
       const bx = f.x - bw / 2, by = f.y - r - 0.42;
       hpBg.push(bx - 0.05, by, 0, bw + 0.1, 0.22, INK);
       const k = Math.max(0, f.hp / f.maxHp);
-      hpFg.push(bx, by, 0, bw * k, 0.12, k < 0.3 ? 0xe8202a : f.isPlayer ? 0x2fae5f : 0xf4f0e4);
+      hpFg.push(bx, by, 0, bw * k, 0.12, f.isPlayer ? (k < 0.3 ? 0xe8202a : 0x2fae5f) : f.elite ? 0xf0a020 : 0xe8483b);
       // 조준 점선 (플레이어)
       if (f.isPlayer) {
         const ac = Math.cos(f.aim), as = Math.sin(f.aim);
@@ -337,13 +311,13 @@ export class View {
     for (let i = 0; i < this.labels.length; i++) {
       const el = this.labels[i];
       const f = fs[i];
-      if (!f || !f.alive || g.state === 'menu') { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      if (!f || !f.alive || g.state === 'menu' || !(f.isPlayer || f.elite)) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
       const sx = ((f.x - this.camera.position.x) / this.viewW + 0.5) * this.width;
-      const sy = (0.5 - (f.y + f.radius + 0.35 - this.camera.position.y) / VIEW_H) * this.height;
+      const sy = (0.5 - (f.y + f.radius + 0.35 - this.camera.position.y) / this.viewH) * this.height;
       if (sx < -80 || sx > this.width + 80 || sy < -40 || sy > this.height + 40) { el.style.display = 'none'; continue; }
       el.style.display = '';
-      const txt = `Lv${f.level} ${f.name}`;
-      if (this.labelText[i] !== txt) { el.textContent = txt; this.labelText[i] = txt; el.classList.toggle('me', f.isPlayer); }
+      const txt = f.isPlayer ? `Lv${f.level} 나` : f.name;
+      if (this.labelText[i] !== txt) { el.textContent = txt; this.labelText[i] = txt; el.classList.toggle('me', f.isPlayer); el.classList.toggle('elite', f.elite); }
       el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
     }
   }

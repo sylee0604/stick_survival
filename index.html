@@ -14,14 +14,14 @@
 
       <section id="hud" class="hidden">
         <div id="hud-top">
-          <div class="chip" id="alive-chip">생존 <b id="alive">12</b>/12</div>
+          <div class="chip" id="alive-chip">생존 <b id="alive">0:00</b></div>
           <div id="xp-wrap">
             <div id="xp-level">Lv <b id="level">1</b></div>
             <div id="xp-bar"><div id="xp-fill"></div></div>
           </div>
           <div class="chip" id="kill-chip">처치 <b id="kills">0</b></div>
         </div>
-        <div id="zone-chip" class="chip">안전구역 축소까지 <b id="zone-time">0:40</b></div>
+        <div id="zone-chip" class="chip">위협 <b id="zone-time">1</b></div>
         <div id="feed"></div>
         <div id="toast"></div>
         <div id="loadout">
@@ -36,7 +36,7 @@
       <section id="menu" class="overlay">
         <div class="panel menu-panel">
           <h1>stick <span>survival</span></h1>
-          <p class="sub">12명의 졸라맨 중 마지막까지 살아남아라</p>
+          <p class="sub">끝없이 몰려오는 졸라맨들 사이에서 최대한 오래 살아남아라</p>
           <h2>무기 선택</h2>
           <div id="weapon-grid"></div>
           <div id="weapon-detail"></div>
@@ -63,7 +63,7 @@
 
       <section id="result" class="overlay hidden">
         <div class="panel small">
-          <h2 id="result-title">#1</h2>
+          <h2 id="result-title">0:00 생존</h2>
           <p id="result-sub" class="sub"></p>
           <div id="result-stats"></div>
           <button id="retry-btn" class="btn primary">다시하기 <kbd>R</kbd></button>

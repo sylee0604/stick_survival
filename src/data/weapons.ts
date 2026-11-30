@@ -22,6 +22,7 @@ export interface WeaponDef {
   behavior: Behavior;
   aoe: number; // 폭발 반경
   moveMul: number; // 들고 있을 때 이동속도 배율
+  hpBonus: number; // 들고 있을 때 최대 체력 보너스
 }
 
 const base = {
@@ -32,6 +33,7 @@ const base = {
   behavior: 'none' as Behavior,
   aoe: 0,
   moveMul: 1,
+  hpBonus: 0,
   hitRadius: 0.35,
 };
 
@@ -46,7 +48,7 @@ export const WEAPONS: WeaponDef[] = [
   { ...base, id: 'fireball', name: '파이어볼', desc: '맞으면 작게 폭발하는 불덩이.', shape: 'disc', color: 0xff6a1a, dmg: 24, cooldown: 0.8, speed: 11, range: 10, size: 0.55, behavior: 'explode', aoe: 1.6, hitRadius: 0.55 },
   { ...base, id: 'laser', name: '레이저', desc: '즉시 닿는 광선. 벽 무시, 모두 관통.', kind: 'laser', shape: 'arrow', color: 0xe0202a, dmg: 19, cooldown: 0.75, speed: 0, range: 10, size: 1, pierce: 99, wallPass: true },
   { ...base, id: 'groundspike', name: '땅가시', desc: '땅을 타고 가시가 솟는다. 벽 통과.', kind: 'groundspike', shape: 'arrow', color: 0x444444, dmg: 16, cooldown: 0.85, speed: 16, range: 8, size: 1, pierce: 99, wallPass: true },
-  { ...base, id: 'saber', name: '광선검', desc: '근접 부채꼴 베기. 강하고 빠르다.', kind: 'melee', shape: 'spear', color: 0x2a9df4, dmg: 30, cooldown: 0.45, speed: 0, range: 2.5, size: 1, pierce: 99, wallPass: true, moveMul: 1.08 },
+  { ...base, id: 'saber', name: '광선검', desc: '근접 부채꼴 베기. 이동속도 +20%, 체력 +20.', kind: 'melee', shape: 'spear', color: 0x2a9df4, dmg: 30, cooldown: 0.45, speed: 0, range: 2.5, size: 1, pierce: 99, wallPass: true, moveMul: 1.2, hpBonus: 20 },
   { ...base, id: 'sickle', name: '낫', desc: '끝에서 잠시 회전하며 계속 벤다. 벽 통과.', shape: 'sickle', color: 0x555555, dmg: 14, cooldown: 0.9, speed: 13, range: 7, size: 0.9, pierce: 99, wallPass: true, behavior: 'spinEnd', hitRadius: 0.6 },
 ];
 

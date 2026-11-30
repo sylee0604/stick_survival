@@ -3,18 +3,18 @@ import { SKILL_INDEX, type SkillDef } from '../data/skills';
 import { createSeededRandom } from '../core/rng';
 import type { Input } from '../core/input';
 import type { Audio } from '../core/audio';
-import { BASE_SPEED, MAX_LEVEL, createFighter, learnSkill, rollChoices, setWeapon, xpFor } from './fighter';
+import { BASE_SPEED, MAX_LEVEL, createFighter, learnSkill, recomputeStats, rollChoices, setWeapon, xpFor } from './fighter';
 import {
-  Hazards, Particles, Pickups, Projectiles,
+  Hazards, Particles, Pickups, Projectiles, markHit, wasHit,
   PF_CROSSJET, PF_GROUNDSPIKE, PF_HOMING, PF_PET, PF_RETURN, PF_SPIKETRAIL, PF_SPINNING, PF_VISUAL, PF_WALLPASS, PF_WAVE, PF_ZIGZAG,
   PK_CRATE, PK_CRYSTAL, PK_HEART, PK_ORB,
 } from './pools';
-import { ARENA_R, SpatialGrid, Zone, makeObstacles, pointInRects, pushOutCircle, type Rect } from './world';
+import { ARENA_R, SpatialGrid, makeObstacles, pointInRects, pushOutCircle, type Rect } from './world';
 import type { Fighter } from './types';
 import { MAX_FIGHTERS } from './types';
-import { makeBrain, updateBot, botPickSkill } from './bots';
+import { makeBrain, updateBot } from './bots';
 
-export type GameState = 'menu' | 'playing' | 'levelup' | 'paused' | 'dead' | 'win';
+export type GameState = 'menu' | 'playing' | 'levelup' | 'paused' | 'dead';
 
 export interface FeedEvent {
   killer: string;
@@ -26,16 +26,28 @@ export interface FeedEvent {
 export interface GameEvents {
   onFeed(e: FeedEvent): void;
   onLevelUp(choices: SkillDef[]): void;
-  onEnd(win: boolean): void;
-  onZone(text: string): void;
+  onEnd(): void;
   onToast(text: string): void;
 }
 
-const BOT_NAMES = ['지우개', '볼펜', '샤프심', '형광펜', '연필깎이', '스테이플러', '포스트잇', '클립', '각도기', '풀', '압정', '수정테이프', '컴퍼스', '색연필'];
-const ACCENTS = [0x2a6df5, 0xe8483b, 0x2fae5f, 0xf0a020, 0x9b51e0, 0x00a7b5, 0xd6336c, 0x795548, 0x607d8b, 0xff7043, 0x7cb342, 0x5c6bc0];
+const ENEMY_NAMES = ['지우개', '볼펜', '샤프심', '형광펜', '연필깎이', '스테이플러', '포스트잇', '클립', '각도기', '풀', '압정', '수정테이프', '컴퍼스', '색연필'];
+const ENEMY_ACCENTS = [0xe8483b, 0xd6336c, 0xff7043, 0x9b51e0, 0x795548, 0x607d8b];
+const PLAYER_ACCENT = 0x2a6df5;
+const ELITE_ACCENT = 0xf0a020;
+const ENEMY_SHOT = 0x8a1f1f; // 적 투사체 색 (내 것과 구분)
+
+/** 시간에 따라 적이 쓰는 무기가 늘어남 */
+const WEAPON_UNLOCKS: [number, string[]][] = [
+  [0, ['bow', 'shuriken', 'saber']],
+  [30, ['boomerang', 'javelin']],
+  [60, ['homing', 'fireball']],
+  [90, ['bomb', 'sickle']],
+  [120, ['laser', 'groundspike', 'crossbomb']],
+];
 
 export const INK = 0x151515;
 export const STEP = 1 / 60;
+export const ELITE_EVERY = 60;
 
 export class Game {
   state: GameState = 'menu';
@@ -44,24 +56,28 @@ export class Game {
   readonly proj = new Projectiles(3000);
   readonly parts = new Particles(6000);
   readonly haz = new Hazards(800);
-  readonly picks = new Pickups(900);
+  readonly picks = new Pickups(1200);
   obstacles: Rect[] = [];
-  readonly zone = new Zone();
-  readonly grid = new SpatialGrid(4, 50, MAX_FIGHTERS);
+  readonly grid = new SpatialGrid(4, ARENA_R + 4, MAX_FIGHTERS);
   private readonly q = new Int32Array(MAX_FIGHTERS);
   time = 0;
   quality = 1;
   shake = 0;
   selectedWeapon = 0;
   levelChoices: SkillDef[] = [];
-  private crateTimer = 20;
+  private crateTimer = 30;
   private crystalTimer = 0;
+  private spawnTimer = 1;
+  private eliteTimer = ELITE_EVERY;
   private endTimer = -1;
-  rankAtDeath = 0;
-  /** 마우스 월드 좌표 (view가 채움) */
+  /** 마우스 월드 좌표 / 카메라 위치·시야 절반 크기 (main이 매 프레임 채움) */
   mouseWX = 0;
   mouseWY = 0;
-  stats = { shots: 0 };
+  viewHalfW = 18;
+  viewHalfH = 10.5;
+  camX = 0;
+  camY = 0;
+  stats = { shots: 0, spawned: 0, spawnedOnScreen: 0, hearts: 0, kills: 0 };
 
   constructor(readonly input: Input, readonly audio: Audio, readonly ev: GameEvents) {}
 
@@ -69,68 +85,186 @@ export class Game {
     return this.fighters[0];
   }
 
-  aliveCount(): number {
+  enemyCount(): number {
     let n = 0;
-    for (const f of this.fighters) if (f.alive) n++;
+    for (let i = 1; i < this.fighters.length; i++) if (this.fighters[i].alive) n++;
     return n;
   }
 
-  // ───────────────────────── 시작 / 리셋 ─────────────────────────
+  /** 위협 단계: 30초마다 1씩 */
+  threat(): number {
+    return 1 + Math.floor(this.time / 30);
+  }
+
+  eliteIn(): number {
+    return Math.max(0, this.eliteTimer);
+  }
+
+  /** 플레이어(0) 대 적만 서로 공격. 적끼리는 안 싸움 */
+  static hostile(a: number, b: number): boolean {
+    return a !== b && (a === 0 || b === 0);
+  }
+
+  // ───────────────────────── 시작 ─────────────────────────
   startMatch(weaponId?: string, seed?: number): void {
     if (seed !== undefined) this.rng = createSeededRandom(seed);
     if (weaponId) this.selectedWeapon = WEAPON_INDEX[weaponId] ?? 0;
     const rng = this.rng;
     this.proj.clear(); this.parts.clear(); this.haz.clear(); this.picks.clear();
     this.obstacles = makeObstacles(rng);
-    this.zone.reset();
     this.time = 0;
-    this.crateTimer = 18;
+    this.crateTimer = 30;
     this.crystalTimer = 0;
+    this.spawnTimer = 1.5;
+    this.eliteTimer = ELITE_EVERY;
     this.endTimer = -1;
     this.shake = 0;
+    this.stats = { shots: 0, spawned: 0, spawnedOnScreen: 0, hearts: 0, kills: 0 };
     this.fighters = [];
-    const names = [...BOT_NAMES].sort(() => rng() - 0.5);
-    const rot = rng() * Math.PI * 2;
-    for (let i = 0; i < MAX_FIGHTERS; i++) {
-      const isPlayer = i === 0;
-      const weapon = isPlayer ? this.selectedWeapon : Math.floor(rng() * WEAPONS.length);
-      const f = createFighter(i, isPlayer, isPlayer ? '나' : names[i - 1], ACCENTS[i], weapon, isPlayer ? null : makeBrain(rng));
-      const a = rot + (i / MAX_FIGHTERS) * Math.PI * 2;
-      f.x = Math.cos(a) * 31;
-      f.y = Math.sin(a) * 31;
-      this.findFreeSpot(f);
-      f.facing = f.aim = a + Math.PI;
-      this.fighters.push(f);
+    const p = createFighter(0, true, '나', PLAYER_ACCENT, this.selectedWeapon, null);
+    p.x = 0; p.y = 0;
+    this.findFreeSpot(p);
+    recomputeStats(p);
+    p.hp = p.maxHp;
+    this.fighters.push(p);
+    for (let i = 1; i < MAX_FIGHTERS; i++) {
+      const e = createFighter(i, false, '', ENEMY_ACCENTS[0], 0, makeBrain(rng));
+      e.alive = false;
+      this.fighters.push(e);
     }
-    for (let i = 0; i < 80; i++) this.spawnCrystal(ARENA_R - 3);
+    for (let i = 0; i < 50; i++) this.spawnCrystal();
+    this.camX = p.x; this.camY = p.y;
     this.state = 'playing';
   }
 
   private findFreeSpot(p: { x: number; y: number }): void {
-    for (let k = 0; k < 20 && pointInRects(p.x, p.y, 1, this.obstacles); k++) {
+    for (let k = 0; k < 30 && pointInRects(p.x, p.y, 1, this.obstacles); k++) {
       p.x += (this.rng() - 0.5) * 4;
       p.y += (this.rng() - 0.5) * 4;
     }
   }
 
-  private spawnCrystal(maxR: number): void {
+  private spawnCrystal(): void {
     const a = this.rng() * Math.PI * 2;
-    const d = Math.sqrt(this.rng()) * maxR;
-    const x = this.zone.cx + Math.cos(a) * d;
-    const y = this.zone.cy + Math.sin(a) * d;
-    if (x * x + y * y > (ARENA_R - 1.5) ** 2) return;
+    const d = Math.sqrt(this.rng()) * (ARENA_R - 2);
+    const x = Math.cos(a) * d, y = Math.sin(a) * d;
     if (pointInRects(x, y, 0.4, this.obstacles)) return;
-    this.picks.spawn(x, y, PK_CRYSTAL, 8);
+    this.picks.spawn(x, y, PK_CRYSTAL, 6);
+  }
+
+  // ───────────────────────── 적 스폰 (화면 밖) ─────────────────────────
+  onScreen(x: number, y: number, margin: number): boolean {
+    return Math.abs(x - this.camX) < this.viewHalfW + margin && Math.abs(y - this.camY) < this.viewHalfH + margin;
+  }
+
+  /** 카메라 시야 바깥 + 맵 안 + 장애물 밖 지점 */
+  private offscreenPoint(): [number, number] | null {
+    const p = this.player;
+    const ring = Math.hypot(this.viewHalfW, this.viewHalfH) + 1.5;
+    for (let k = 0; k < 16; k++) {
+      const a = this.rng() * Math.PI * 2;
+      const d = ring + this.rng() * 6;
+      const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+      if (x * x + y * y > (ARENA_R - 1.2) ** 2) continue;
+      if (pointInRects(x, y, 0.9, this.obstacles)) continue;
+      if (this.onScreen(x, y, 0.8)) continue;
+      return [x, y];
+    }
+    return null;
+  }
+
+  private spawnEnemy(x: number, y: number, elite: boolean): boolean {
+    let slot = -1;
+    for (let i = 1; i < MAX_FIGHTERS; i++) if (!this.fighters[i].alive) { slot = i; break; }
+    if (slot < 0) return false;
+    const t = this.time;
+    const pool: string[] = [];
+    for (const [at, ids] of WEAPON_UNLOCKS) if (t >= at || elite) pool.push(...ids);
+    const weapon = WEAPON_INDEX[pool[Math.floor(this.rng() * pool.length)]];
+    const name = elite ? '정예 ' + ENEMY_NAMES[Math.floor(this.rng() * ENEMY_NAMES.length)] : '';
+    const accent = elite ? ELITE_ACCENT : ENEMY_ACCENTS[Math.floor(this.rng() * ENEMY_ACCENTS.length)];
+    const e = createFighter(slot, false, name, accent, weapon, makeBrain(this.rng));
+    e.elite = elite;
+    e.x = x; e.y = y;
+    e.radius = elite ? 0.85 : 0.6;
+    e.maxHp = e.hp = Math.round((28 + t * 0.32) * (elite ? 7 : 1));
+    e.level = 1 + Math.floor(t / 30);
+    e.spawnShield = 0;
+    e.cooldown = 0.8 + this.rng() * 1.2;
+    const s = e.stats;
+    s.atkMul = Math.min(1.0, 0.2 + t / 350) * (elite ? 1.4 : 1);
+    s.fireRateMul = Math.max(1.2, 2.8 - t / 200) * (elite ? 0.7 : 1);
+    s.moveMul = Math.min(1.0, 0.72 + t / 900) * (elite ? 0.9 : 1);
+    if (elite) { s.front = 1 + Math.min(2, Math.floor(t / 120)); s.pierce = 1; }
+    this.fighters[slot] = e;
+    this.stats.spawned++;
+    if (this.onScreen(x, y, 0)) this.stats.spawnedOnScreen++;
+    return true;
+  }
+
+  private spawner(dt: number): void {
+    const t = this.time;
+    const target = Math.min(MAX_FIGHTERS - 1, Math.floor(3 + t / 8)); // 동시 적 수 목표 (1분 10명, 2분 18명, 5분 40명)
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this.spawnTimer = Math.max(0.35, 1.6 - t / 180);
+      const alive = this.enemyCount();
+      if (alive < target) {
+        const group = this.rng() < Math.min(0.5, t / 240) ? 2 + Math.floor(this.rng() * 3) : 1; // 가끔 무리 등장
+        const pt = this.offscreenPoint();
+        if (pt) {
+          for (let k = 0; k < group && alive + k < target; k++) {
+            this.spawnEnemy(pt[0] + (this.rng() - 0.5) * 2.5, pt[1] + (this.rng() - 0.5) * 2.5, false);
+          }
+        }
+      }
+    }
+    this.eliteTimer -= dt;
+    if (this.eliteTimer <= 0) {
+      const pt = this.offscreenPoint();
+      if (pt && this.spawnEnemy(pt[0], pt[1], true)) {
+        this.eliteTimer = ELITE_EVERY;
+        this.ev.onToast('정예 졸라맨 등장!');
+        this.audio.play('zone');
+      }
+    }
+    this.crystalTimer -= dt;
+    if (this.crystalTimer <= 0) {
+      this.crystalTimer = 1.0;
+      let crystals = 0;
+      for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRYSTAL) crystals++;
+      if (crystals < 50) for (let k = 0; k < 2; k++) this.spawnCrystal();
+    }
+    this.crateTimer -= dt;
+    if (this.crateTimer <= 0) {
+      this.crateTimer = 40;
+      let crates = 0;
+      for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRATE) crates++;
+      if (crates < 4) {
+        const p = this.player;
+        for (let k = 0; k < 10; k++) {
+          const a = this.rng() * Math.PI * 2, d = 6 + this.rng() * 10;
+          const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+          if (pointInRects(x, y, 0.8, this.obstacles) || x * x + y * y > (ARENA_R - 2) ** 2) continue;
+          this.dropCrate(x, y);
+          this.ev.onToast('근처에 무기 상자가 나타났다!');
+          break;
+        }
+      }
+    }
+  }
+
+  private dropCrate(x: number, y: number): void {
+    let w = Math.floor(this.rng() * WEAPONS.length);
+    if (w === this.player.weapon) w = (w + 1) % WEAPONS.length;
+    this.picks.spawn(x, y, PK_CRATE, 0, 0, 0, w);
   }
 
   // ───────────────────────── 메인 스텝 ─────────────────────────
   step(dt: number): void {
     if (this.state !== 'playing' && this.state !== 'dead') return;
     this.time += dt;
-    const zev = this.zone.update(dt, this.rng);
-    if (zev === 'shrink-start') { this.ev.onZone('안전구역이 줄어듭니다!'); this.audio.play('zone'); }
 
-    // 격자 구성
     this.grid.clear();
     for (const f of this.fighters) if (f.alive) this.grid.insert(f.idx, f.x, f.y);
 
@@ -145,8 +279,7 @@ export class Game {
     this.updateHazards(dt);
     this.updatePickups(dt);
     this.updateParticles(dt);
-    this.zoneDamage(dt);
-    this.spawner(dt);
+    if (this.player.alive) this.spawner(dt);
     this.checkEnd(dt);
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3);
   }
@@ -156,7 +289,7 @@ export class Game {
     f.aim = Math.atan2(this.mouseWY - f.y, this.mouseWX - f.x);
     let wantFire = this.input.firing;
     if (f.stats.spray) {
-      const t = this.nearestEnemy(f, WEAPONS[f.weapon].range * f.stats.rangeMul * 1.05);
+      const t = this.nearestHostile(f.idx, f.x, f.y, WEAPONS[f.weapon].range * f.stats.rangeMul * 1.05);
       if (t >= 0) {
         const e = this.fighters[t];
         f.aim = Math.atan2(e.y - f.y, e.x - f.x);
@@ -195,8 +328,8 @@ export class Game {
     f.firePose -= dt;
     f.hitFlash -= dt;
     if (f.spawnShield > 0) f.spawnShield -= dt;
+    if (!f.isPlayer) return; // 아래는 플레이어 스킬 전용
     for (let i = 0; i < MAX_FIGHTERS; i++) if (f.satHit[i] > 0) f.satHit[i] -= dt;
-    // 후속 공격
     if (f.followQueue > 0) {
       f.followTimer -= dt;
       if (f.followTimer <= 0) {
@@ -205,15 +338,16 @@ export class Game {
         this.fire(f, f.aim, 0.55, 0.8, true);
       }
     }
-    // 위성
     const n = f.stats.satellites;
     if (n > 0) {
       for (let k = 0; k < n; k++) {
         const a = this.time * 3.6 + (k / n) * Math.PI * 2;
         const sx = f.x + Math.cos(a) * 1.8;
         const sy = f.y + Math.sin(a) * 1.8;
-        for (const e of this.fighters) {
-          if (!e.alive || e === f || f.satHit[e.idx] > 0) continue;
+        const m = this.grid.query(sx, sy, this.q);
+        for (let j = 0; j < m; j++) {
+          const e = this.fighters[this.q[j]];
+          if (!e.alive || !Game.hostile(f.idx, e.idx) || f.satHit[e.idx] > 0) continue;
           const dx = e.x - sx, dy = e.y - sy;
           if (dx * dx + dy * dy < (e.radius + 0.35) ** 2) {
             f.satHit[e.idx] = 0.45;
@@ -222,11 +356,10 @@ export class Game {
         }
       }
     }
-    // 폭탄 종자
     if (f.stats.bombPet > 0) {
       f.petTimer -= dt;
       if (f.petTimer <= 0) {
-        const t = this.nearestEnemy(f, 10);
+        const t = this.nearestHostile(f.idx, f.x, f.y, 10);
         f.petTimer = t >= 0 ? 2.6 / f.stats.bombPet : 0.5;
         if (t >= 0) {
           const e = this.fighters[t];
@@ -247,12 +380,13 @@ export class Game {
 
   private separateFighters(): void {
     const fs = this.fighters;
-    for (let i = 0; i < fs.length; i++) {
-      const a = fs[i];
+    const q = this.q;
+    for (const a of fs) {
       if (!a.alive) continue;
-      for (let j = i + 1; j < fs.length; j++) {
-        const b = fs[j];
-        if (!b.alive) continue;
+      const n = this.grid.query(a.x, a.y, q);
+      for (let k = 0; k < n; k++) {
+        const b = fs[q[k]];
+        if (b.idx <= a.idx || !b.alive) continue;
         const dx = b.x - a.x, dy = b.y - a.y;
         const r = a.radius + b.radius;
         const d2 = dx * dx + dy * dy;
@@ -267,13 +401,19 @@ export class Game {
     }
   }
 
-  nearestEnemy(f: Fighter, maxD: number): number {
+  /** owner 기준 가장 가까운 적대 대상 (플레이어→적, 적→플레이어) */
+  nearestHostile(owner: number, x: number, y: number, maxD: number): number {
+    if (owner !== 0) {
+      const p = this.player;
+      return p.alive && (p.x - x) ** 2 + (p.y - y) ** 2 < maxD * maxD ? 0 : -1;
+    }
     let best = -1;
     let bd = maxD * maxD;
-    for (const e of this.fighters) {
-      if (!e.alive || e === f) continue;
-      const d = (e.x - f.x) ** 2 + (e.y - f.y) ** 2;
-      if (d < bd) { bd = d; best = e.idx; }
+    for (let i = 1; i < this.fighters.length; i++) {
+      const e = this.fighters[i];
+      if (!e.alive) continue;
+      const d = (e.x - x) ** 2 + (e.y - y) ** 2;
+      if (d < bd) { bd = d; best = i; }
     }
     return best;
   }
@@ -300,11 +440,11 @@ export class Game {
       f.followQueue = s.followUp;
       f.followTimer = 0.12;
       f.spawnShield = 0;
-      this.stats.shots++;
+      if (f.isPlayer) this.stats.shots++;
     }
     f.firePose = 0.3;
     if (f.isPlayer) this.audio.play('shoot');
-    else if (this.nearPlayer(f.x, f.y, 14)) this.audio.play('shoot', 0.4);
+    else if (this.nearPlayer(f.x, f.y, 12)) this.audio.play('shoot', 0.3);
   }
 
   private nearPlayer(x: number, y: number, r: number): boolean {
@@ -314,8 +454,9 @@ export class Game {
 
   private emitAttack(f: Fighter, w: WeaponDef, ang: number, dmg: number, range: number): void {
     const s = f.stats;
-    const ox = f.x + Math.cos(ang) * 0.75;
-    const oy = f.y + Math.sin(ang) * 0.75;
+    const ox = f.x + Math.cos(ang) * (f.radius + 0.15);
+    const oy = f.y + Math.sin(ang) * (f.radius + 0.15);
+    const color = f.isPlayer ? w.color : ENEMY_SHOT;
     switch (w.kind) {
       case 'proj': {
         let flags = 0;
@@ -324,47 +465,46 @@ export class Game {
         if (s.wave) flags |= PF_WAVE;
         else if (s.zigzag) flags |= PF_ZIGZAG;
         if (s.spikes > 0) flags |= PF_SPIKETRAIL;
-        const speed = w.speed * s.projSpeedMul;
-        this.proj.spawn(ox, oy, ang, speed, range / speed, dmg, f.idx, f.weapon, flags, w.color, w.size, w.hitRadius, w.pierce + s.pierce, w.aoe);
+        const speed = w.speed * s.projSpeedMul * (f.isPlayer ? 1 : 0.8);
+        this.proj.spawn(ox, oy, ang, speed, range / speed, dmg, f.idx, f.weapon, flags, color, w.size, w.hitRadius, w.pierce + s.pierce, w.aoe);
         break;
       }
-      case 'laser': this.laser(f, ox, oy, ang, range, dmg, w); break;
-      case 'melee': this.slash(f, ang, range, dmg, w); break;
+      case 'laser': this.laser(f, ox, oy, ang, range, dmg, color); break;
+      case 'melee': this.slash(f, ang, range, dmg, color); break;
       case 'groundspike': {
         const speed = w.speed * s.projSpeedMul;
-        this.proj.spawn(ox, oy, ang, speed, range / speed, dmg, f.idx, f.weapon, PF_VISUAL | PF_GROUNDSPIKE | PF_WALLPASS, w.color, 1, 0, 0, 0);
+        this.proj.spawn(ox, oy, ang, speed, range / speed, dmg, f.idx, f.weapon, PF_VISUAL | PF_GROUNDSPIKE | PF_WALLPASS, color, 1, 0, 0, 0);
         break;
       }
     }
   }
 
-  private laser(f: Fighter, ox: number, oy: number, ang: number, range: number, dmg: number, w: WeaponDef): void {
+  private laser(f: Fighter, ox: number, oy: number, ang: number, range: number, dmg: number, color: number): void {
     const cs = Math.cos(ang), sn = Math.sin(ang);
     for (const e of this.fighters) {
-      if (!e.alive || e === f) continue;
+      if (!e.alive || !Game.hostile(f.idx, e.idx)) continue;
       const dx = e.x - ox, dy = e.y - oy;
       const along = dx * cs + dy * sn;
       if (along < 0 || along > range) continue;
       const perp = Math.abs(-dx * sn + dy * cs);
       if (perp < e.radius + 0.25) this.damage(e, dmg, f.idx, ang, true);
     }
-    // 연출: 판정 없는 광선
-    const i = this.proj.spawn(ox + cs * range * 0.5, oy + sn * range * 0.5, ang, 0, 0.14, 0, f.idx, f.weapon, PF_VISUAL, w.color, range, 0, 0, 0);
+    const i = this.proj.spawn(ox + cs * range * 0.5, oy + sn * range * 0.5, ang, 0, 0.14, 0, f.idx, f.weapon, PF_VISUAL, color, range, 0, 0, 0);
     if (i >= 0) this.proj.trail[i] = 1; // 1 = 광선 표시
-    this.emit(ox + cs * range, oy + sn * range, 4, w.color, 3, 0.25, 0.12);
+    this.emit(ox + cs * range, oy + sn * range, 4, color, 3, 0.25, 0.12);
   }
 
-  private slash(f: Fighter, ang: number, range: number, dmg: number, w: WeaponDef): void {
+  private slash(f: Fighter, ang: number, range: number, dmg: number, color: number): void {
     const half = Math.PI / 3;
     for (const e of this.fighters) {
-      if (!e.alive || e === f) continue;
+      if (!e.alive || !Game.hostile(f.idx, e.idx)) continue;
       const dx = e.x - f.x, dy = e.y - f.y;
       const d = Math.hypot(dx, dy);
       if (d > range + e.radius) continue;
       const da = Math.abs(angleDiff(Math.atan2(dy, dx), ang));
       if (da < half || d < 1.0) this.damage(e, dmg, f.idx, ang, true);
     }
-    const i = this.proj.spawn(f.x, f.y, ang, 0, 0.16, 0, f.idx, f.weapon, PF_VISUAL, w.color, range, 0, 0, 0);
+    const i = this.proj.spawn(f.x, f.y, ang, 0, 0.16, 0, f.idx, f.weapon, PF_VISUAL, color, range, 0, 0, 0);
     if (i >= 0) this.proj.trail[i] = 2; // 2 = 베기 표시
   }
 
@@ -376,19 +516,19 @@ export class Game {
       p.t[i] += dt;
       p.life[i] -= dt;
       const flags = p.flags[i];
-      const owner = this.fighters[p.owner[i]];
+      const ownerIdx = p.owner[i];
+      const owner = this.fighters[ownerIdx];
 
       if (flags & PF_VISUAL && !(flags & PF_GROUNDSPIKE)) {
         if (p.life[i] <= 0) { p.kill(i); i--; }
         continue;
       }
 
-      // 조향
       let a = p.base[i];
       if (flags & PF_SPINNING) {
         p.vx[i] = 0; p.vy[i] = 0;
         p.spin[i] += dt * 18;
-        if (((p.t[i] * 5) | 0) !== (((p.t[i] - dt) * 5) | 0)) p.hitMask[i] = 0; // 0.2초마다 재타격
+        if (((p.t[i] * 5) | 0) !== (((p.t[i] - dt) * 5) | 0)) { p.hitLo[i] = 0; p.hitHi[i] = 0; } // 0.2초마다 재타격
       } else {
         if (flags & PF_RETURN) {
           if (!owner.alive) { p.kill(i); i--; continue; }
@@ -396,12 +536,12 @@ export class Game {
           p.base[i] = a;
           if ((owner.x - p.x[i]) ** 2 + (owner.y - p.y[i]) ** 2 < 0.8) { p.kill(i); i--; continue; }
         } else if (flags & PF_HOMING) {
-          const t = this.nearestEnemyFrom(p.x[i], p.y[i], p.owner[i], 7);
+          const t = this.nearestHostile(ownerIdx, p.x[i], p.y[i], 7);
           if (t >= 0) {
             const e = this.fighters[t];
             const want = Math.atan2(e.y - p.y[i], e.x - p.x[i]);
             const d = angleDiff(want, a);
-            const turn = 5.5 * dt;
+            const turn = (ownerIdx === 0 ? 5.5 : 1.1) * dt; // 적 유도는 약하게
             a += Math.max(-turn, Math.min(turn, d));
             p.base[i] = a;
           }
@@ -412,18 +552,18 @@ export class Game {
         const sp = p.speed[i];
         p.vx[i] = Math.cos(va) * sp;
         p.vy[i] = Math.sin(va) * sp;
-        p.spin[i] += dt * (p.weapon[i] === WEAPON_INDEX.shuriken || p.weapon[i] === WEAPON_INDEX.boomerang || p.weapon[i] === WEAPON_INDEX.sickle ? 16 : 0);
+        const wid = p.weapon[i];
+        if (wid === WEAPON_INDEX.shuriken || wid === WEAPON_INDEX.boomerang || wid === WEAPON_INDEX.sickle) p.spin[i] += dt * 16;
       }
       p.x[i] += p.vx[i] * dt;
       p.y[i] += p.vy[i] * dt;
       const x = p.x[i], y = p.y[i];
 
-      // 땅가시: 지나가며 가시를 솟게 함
       if (flags & PF_GROUNDSPIKE) {
         p.trail[i] += p.speed[i] * dt;
         if (p.trail[i] >= 0.7) {
           p.trail[i] = 0;
-          this.haz.spawn(x, y, 0.55, p.dmg[i], p.owner[i], this.rng() * 6);
+          this.haz.spawn(x, y, 0.55, p.dmg[i], ownerIdx, this.rng() * 6);
           this.emit(x, y, 2, 0x777777, 2, 0.3, 0.1);
         }
         if (p.life[i] <= 0) { p.kill(i); i--; }
@@ -433,30 +573,27 @@ export class Game {
         p.trail[i] += dt;
         if (p.trail[i] > 0.16) {
           p.trail[i] = 0;
-          this.haz.spawn(x, y, 3.5, 7 * owner.stats.atkMul * owner.stats.spikes, p.owner[i], this.rng() * 6);
+          this.haz.spawn(x, y, 3.5, 7 * owner.stats.atkMul * owner.stats.spikes, ownerIdx, this.rng() * 6);
         }
       }
 
-      // 벽 / 경기장 밖
       const outArena = x * x + y * y > ARENA_R * ARENA_R;
       if (outArena || (!(flags & PF_WALLPASS) && pointInRects(x, y, 0.05, this.obstacles))) {
         const b = WEAPONS[p.weapon[i]].behavior;
         if ((b === 'explode' || b === 'cross') && !(flags & PF_CROSSJET)) this.explode(i);
         else this.emit(x, y, 3, 0x555555, 3, 0.25, 0.1);
         if (b === 'boomerang' && !(flags & PF_RETURN) && !outArena) {
-          p.flags[i] |= PF_RETURN | PF_WALLPASS; p.hitMask[i] = 0; p.life[i] = 3;
+          p.flags[i] |= PF_RETURN | PF_WALLPASS; p.hitLo[i] = 0; p.hitHi[i] = 0; p.life[i] = 3;
         } else { p.kill(i); i--; continue; }
       }
 
-      // 캐릭터 충돌 (공간 격자)
       const n = this.grid.query(x, y, q);
       let dead = false;
       const hr = p.hitR[i];
       for (let k = 0; k < n; k++) {
         const e = this.fighters[q[k]];
-        if (!e.alive || e.idx === p.owner[i]) continue;
-        const bit = 1 << e.idx;
-        if (p.hitMask[i] & bit) continue;
+        if (!e.alive || !Game.hostile(ownerIdx, e.idx)) continue;
+        if (wasHit(p.hitLo, p.hitHi, i, e.idx)) continue;
         const dx = e.x - x, dy = e.y - y;
         const rr = e.radius + hr;
         if (dx * dx + dy * dy > rr * rr) continue;
@@ -466,38 +603,26 @@ export class Game {
           dead = true;
           break;
         }
-        p.hitMask[i] |= bit;
-        this.damage(e, p.dmg[i], p.owner[i], Math.atan2(p.vy[i], p.vx[i]), true);
+        markHit(p.hitLo, p.hitHi, i, e.idx);
+        this.damage(e, p.dmg[i], ownerIdx, Math.atan2(p.vy[i], p.vx[i]), true);
         if (p.pierce[i] <= 0) { dead = true; break; }
         p.pierce[i]--;
       }
       if (dead) { p.kill(i); i--; continue; }
 
-      // 수명 끝
       if (p.life[i] <= 0) {
         const b = WEAPONS[p.weapon[i]].behavior;
         if (flags & PF_CROSSJET) { p.kill(i); i--; continue; }
         if (b === 'boomerang' && !(flags & PF_RETURN)) {
-          p.flags[i] |= PF_RETURN | PF_WALLPASS; p.hitMask[i] = 0; p.life[i] = 3;
+          p.flags[i] |= PF_RETURN | PF_WALLPASS; p.hitLo[i] = 0; p.hitHi[i] = 0; p.life[i] = 3;
         } else if (b === 'spinEnd' && !(flags & PF_SPINNING)) {
-          p.flags[i] |= PF_SPINNING; p.life[i] = 0.6; p.hitMask[i] = 0;
+          p.flags[i] |= PF_SPINNING; p.life[i] = 0.6; p.hitLo[i] = 0; p.hitHi[i] = 0;
         } else {
           if (b === 'explode' || b === 'cross') this.explode(i);
           p.kill(i); i--;
         }
       }
     }
-  }
-
-  private nearestEnemyFrom(x: number, y: number, owner: number, maxD: number): number {
-    let best = -1;
-    let bd = maxD * maxD;
-    for (const e of this.fighters) {
-      if (!e.alive || e.idx === owner) continue;
-      const d = (e.x - x) ** 2 + (e.y - y) ** 2;
-      if (d < bd) { bd = d; best = e.idx; }
-    }
-    return best;
   }
 
   private explode(i: number): void {
@@ -507,7 +632,7 @@ export class Game {
     const owner = p.owner[i];
     const w = WEAPONS[p.weapon[i]];
     for (const e of this.fighters) {
-      if (!e.alive || e.idx === owner) continue;
+      if (!e.alive || !Game.hostile(owner, e.idx)) continue;
       const dx = e.x - x, dy = e.y - y;
       if (dx * dx + dy * dy < (r + e.radius) ** 2) this.damage(e, p.dmg[i], owner, Math.atan2(dy, dx), true);
     }
@@ -538,7 +663,7 @@ export class Game {
     if (attacker >= 0) { e.lastAttacker = attacker; e.lastHurt = this.time; }
     const cs = Math.cos(ang), sn = Math.sin(ang);
     this.emitDir(e.x, e.y, crit ? 9 : 5, crit ? 0xe8202a : INK, cs, sn, 6, 0.3, crit ? 0.16 : 0.11);
-    if (e.isPlayer) { this.shake = Math.min(1, this.shake + 0.35); this.audio.play('hurt'); }
+    if (e.isPlayer) { this.shake = Math.min(1, this.shake + 0.3); this.audio.play('hurt'); }
     else if (a?.isPlayer) this.audio.play('hit');
     if (e.hp <= 0) this.killFighter(e, attacker);
   }
@@ -547,46 +672,46 @@ export class Game {
     e.alive = false;
     e.hp = 0;
     e.deathTime = this.time;
-    const killerIdx = attacker >= 0 ? attacker : e.lastAttacker;
-    const k = killerIdx >= 0 ? this.fighters[killerIdx] : null;
-    // 사망 연출: 팔·머리 조각 + 잉크 튐
     for (let s = 0; s < 2; s++) {
       const a = this.rng() * Math.PI * 2;
       this.parts.spawn(e.x, e.y, Math.cos(a) * 5, Math.sin(a) * 5, 1.4, 0.7, INK, 2.5, 1);
     }
-    this.emitRing(e.x, e.y, 28, INK, 9, 0.6, 0.16);
-    this.emit(e.x, e.y, 20, e.accent, 6, 0.7, 0.13);
-    // 경험치 구슬 / 하트 떨굼
-    const orbs = Math.min(10, 3 + e.level);
-    for (let i = 0; i < orbs; i++) {
-      const a = this.rng() * Math.PI * 2;
-      const sp = 2 + this.rng() * 5;
-      this.picks.spawn(e.x, e.y, PK_ORB, 6 + e.level * 2, Math.cos(a) * sp, Math.sin(a) * sp);
-    }
-    if (this.rng() < 0.6) this.picks.spawn(e.x, e.y, PK_HEART, 25, (this.rng() - 0.5) * 4, (this.rng() - 0.5) * 4);
-    if (k && k.alive) {
-      k.kills++;
-      this.addXp(k, 20 + e.level * 6);
-    }
-    const wname = k ? WEAPONS[k.weapon].name : '구역';
-    this.ev.onFeed({ killer: k ? k.name : '안전구역', victim: e.name, weapon: wname, mine: e.isPlayer || !!k?.isPlayer });
+    this.emitRing(e.x, e.y, e.elite ? 40 : 22, INK, 9, 0.6, 0.16);
+    this.emit(e.x, e.y, e.elite ? 30 : 12, e.accent, 6, 0.7, 0.13);
     if (e.isPlayer) {
       this.audio.play('die');
-      this.rankAtDeath = this.aliveCount() + 1;
       this.shake = 1;
-    } else if (k?.isPlayer) this.audio.play('kill');
+      return;
+    }
+    // 적 처치: 경험치 구슬 + 하트(항상 1개) (+정예는 무기 상자)
+    const t = this.time;
+    const orbs = e.elite ? 12 : 2;
+    const value = (3 + t / 40) * (e.elite ? 2 : 1);
+    for (let i = 0; i < orbs; i++) {
+      const a = this.rng() * Math.PI * 2;
+      const sp = 2 + this.rng() * 4;
+      this.picks.spawn(e.x, e.y, PK_ORB, value, Math.cos(a) * sp, Math.sin(a) * sp);
+    }
+    const ha = this.rng() * Math.PI * 2;
+    if (this.picks.spawn(e.x, e.y, PK_HEART, e.elite ? 40 : 10, Math.cos(ha) * 2.5, Math.sin(ha) * 2.5) >= 0) this.stats.hearts++;
+    if (e.elite) {
+      this.dropCrate(e.x, e.y);
+      this.ev.onFeed({ killer: '나', victim: e.name, weapon: WEAPONS[this.player.weapon].name, mine: true });
+    }
+    this.player.kills++;
+    this.stats.kills++;
+    if (attacker === 0) this.audio.play('kill');
   }
 
   addXp(f: Fighter, v: number): void {
-    if (f.level >= MAX_LEVEL) return;
+    if (f.level >= MAX_LEVEL || !f.isPlayer) return;
     f.xp += v * f.stats.xpMul;
     while (f.xp >= f.xpNext && f.level < MAX_LEVEL) {
       f.xp -= f.xpNext;
       f.level++;
       f.xpNext = xpFor(f.level);
       f.hp = Math.min(f.maxHp, f.hp + 10);
-      if (f.isPlayer) f.pendingLevels++;
-      else botPickSkill(this, f);
+      f.pendingLevels++;
       this.emitRing(f.x, f.y, 16, 0xf0b400, 6, 0.5, 0.12);
     }
     if (f.level >= MAX_LEVEL) f.xp = 0;
@@ -614,23 +739,25 @@ export class Game {
       const n = this.grid.query(h.x[i], h.y[i], q);
       for (let k = 0; k < n; k++) {
         const e = this.fighters[q[k]];
-        if (!e.alive || e.idx === h.owner[i]) continue;
-        const bit = 1 << e.idx;
-        if (h.hitMask[i] & bit) continue;
+        if (!e.alive || !Game.hostile(h.owner[i], e.idx)) continue;
+        if (wasHit(h.hitLo, h.hitHi, i, e.idx)) continue;
         const dx = e.x - h.x[i], dy = e.y - h.y[i];
         if (dx * dx + dy * dy < (e.radius + 0.35) ** 2) {
-          h.hitMask[i] |= bit;
+          markHit(h.hitLo, h.hitHi, i, e.idx);
           this.damage(e, h.dmg[i], h.owner[i], Math.atan2(dy, dx), false);
         }
       }
     }
   }
 
+  /** 픽업은 플레이어만 줍는다 */
   private updatePickups(dt: number): void {
     const pk = this.picks;
-    const q = this.q;
+    const f = this.player;
     for (let i = 0; i < pk.count; i++) {
       pk.age[i] += dt;
+      const kind = pk.kind[i];
+      if ((kind === PK_HEART && pk.age[i] > 25) || (kind === PK_ORB && pk.age[i] > 60)) { pk.kill(i); i--; continue; } // 오래된 건 정리
       if (pk.vx[i] !== 0 || pk.vy[i] !== 0) {
         pk.x[i] += pk.vx[i] * dt;
         pk.y[i] += pk.vy[i] * dt;
@@ -638,40 +765,33 @@ export class Game {
         pk.vx[i] *= d; pk.vy[i] *= d;
         if (Math.abs(pk.vx[i]) + Math.abs(pk.vy[i]) < 0.05) pk.vx[i] = pk.vy[i] = 0;
       }
-      if (pk.age[i] < 0.35) continue;
-      const kind = pk.kind[i];
-      const n = this.grid.query(pk.x[i], pk.y[i], q);
-      let taken = false;
-      for (let k = 0; k < n && !taken; k++) {
-        const f = this.fighters[q[k]];
-        if (!f.alive) continue;
-        const dx = f.x - pk.x[i], dy = f.y - pk.y[i];
-        const d2 = dx * dx + dy * dy;
-        const magnet = kind === PK_CRATE ? 0 : 2.4;
-        if (d2 < magnet * magnet && d2 > 0.0001) {
-          const d = Math.sqrt(d2);
-          const pull = 12 * dt;
-          pk.x[i] += (dx / d) * Math.min(d, pull);
-          pk.y[i] += (dy / d) * Math.min(d, pull);
-        }
-        if (d2 < (f.radius + 0.35) ** 2) {
-          if (kind === PK_CRATE) {
-            if (pk.weapon[i] === f.weapon) continue;
-            setWeapon(f, pk.weapon[i]);
-            if (f.isPlayer) { this.ev.onToast(`무기 획득: ${WEAPONS[f.weapon].name}`); this.audio.play('level'); }
-          } else if (kind === PK_HEART) {
-            if (f.hp >= f.maxHp) continue;
-            f.hp = Math.min(f.maxHp, f.hp + pk.value[i] * f.stats.heartHeal);
-            if (f.isPlayer) this.audio.play('pickup');
-          } else {
-            this.addXp(f, pk.value[i]);
-            if (f.isPlayer) this.audio.play('pickup', 0.5);
-          }
-          this.emit(pk.x[i], pk.y[i], 3, kind === PK_HEART ? 0xe8202a : 0xf0b400, 2.5, 0.25, 0.09);
-          taken = true;
-        }
+      if (pk.age[i] < 0.35 || !f.alive) continue;
+      const dx = f.x - pk.x[i], dy = f.y - pk.y[i];
+      const d2 = dx * dx + dy * dy;
+      const magnet = kind === PK_CRATE ? 0 : kind === PK_HEART ? 3.0 : 9.0; // 경험치는 멀리서도 빨려옴
+      if (d2 < magnet * magnet && d2 > 0.0001 && !(kind === PK_HEART && f.hp >= f.maxHp)) {
+        const d = Math.sqrt(d2);
+        const pull = (kind === PK_HEART ? 12 : 18) * dt;
+        pk.x[i] += (dx / d) * Math.min(d, pull);
+        pk.y[i] += (dy / d) * Math.min(d, pull);
       }
-      if (taken) { pk.kill(i); i--; }
+      if (d2 < (f.radius + 0.4) ** 2) {
+        if (kind === PK_CRATE) {
+          if (pk.weapon[i] === f.weapon) continue;
+          setWeapon(f, pk.weapon[i]);
+          this.ev.onToast(`무기 획득: ${WEAPONS[f.weapon].name}`);
+          this.audio.play('level');
+        } else if (kind === PK_HEART) {
+          if (f.hp >= f.maxHp) continue; // 체력 가득이면 남겨둠
+          f.hp = Math.min(f.maxHp, f.hp + pk.value[i] * f.stats.heartHeal);
+          this.audio.play('pickup');
+        } else {
+          this.addXp(f, pk.value[i]);
+          this.audio.play('pickup', 0.4);
+        }
+        this.emit(pk.x[i], pk.y[i], 3, kind === PK_HEART ? 0xe8202a : 0xf0b400, 2.5, 0.25, 0.09);
+        pk.kill(i); i--;
+      }
     }
   }
 
@@ -689,7 +809,7 @@ export class Game {
     }
   }
 
-  /** 파티클 방출: 품질 배율(quality)로 개수를 자동 조절 */
+  /** 파티클 방출: 품질 배율(quality)로 개수 자동 조절 */
   emit(x: number, y: number, n: number, color: number, speed: number, life: number, size: number): void {
     const m = Math.ceil(n * this.quality);
     for (let k = 0; k < m; k++) {
@@ -727,63 +847,16 @@ export class Game {
     }
   }
 
-  // ───────────────────────── 구역 / 스폰 / 종료 ─────────────────────────
-  private zoneDamage(dt: number): void {
-    if (this.zone.dps <= 0) return;
-    for (const f of this.fighters) {
-      if (!f.alive || !this.zone.outside(f.x, f.y)) continue;
-      f.zoneTick -= dt;
-      const was = f.spawnShield;
-      f.spawnShield = 0;
-      this.damage(f, this.zone.dps * dt, -1, 0, false);
-      f.spawnShield = Math.min(was, 0);
-      if (f.zoneTick <= 0) {
-        f.zoneTick = 0.2;
-        this.parts.spawn(f.x + (this.rng() - 0.5), f.y + (this.rng() - 0.5), 0, 1.5, 0.5, 0.12, 0xe8202a, 1);
-      }
-    }
-  }
-
-  private spawner(dt: number): void {
-    this.crystalTimer -= dt;
-    if (this.crystalTimer <= 0) {
-      this.crystalTimer = 0.6;
-      let crystals = 0;
-      for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRYSTAL) crystals++;
-      if (crystals < 70) for (let k = 0; k < 3; k++) this.spawnCrystal(Math.max(3, this.zone.r * 0.95));
-    }
-    this.crateTimer -= dt;
-    if (this.crateTimer <= 0) {
-      this.crateTimer = 22;
-      let crates = 0;
-      for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRATE) crates++;
-      let made = 0;
-      for (let k = 0; k < 2 && crates < 6; k++) {
-        const a = this.rng() * Math.PI * 2;
-        const d = Math.sqrt(this.rng()) * Math.max(2, Math.min(this.zone.r, ARENA_R) * 0.75);
-        const x = this.zone.cx + Math.cos(a) * d, y = this.zone.cy + Math.sin(a) * d;
-        if (pointInRects(x, y, 0.8, this.obstacles) || x * x + y * y > (ARENA_R - 2) ** 2) continue;
-        this.picks.spawn(x, y, PK_CRATE, 0, 0, 0, Math.floor(this.rng() * WEAPONS.length));
-        crates++;
-        made++;
-      }
-      if (made) this.ev.onToast('무기 상자가 나타났다!');
-    }
-  }
-
+  // ───────────────────────── 종료 / 레벨업 ─────────────────────────
   private checkEnd(dt: number): void {
     const p = this.player;
     if (this.state === 'playing') {
       if (!p.alive) {
         this.endTimer = 1.1;
         this.state = 'dead';
-      } else if (this.aliveCount() === 1) {
-        this.state = 'win';
-        this.audio.play('win');
-        this.ev.onEnd(true);
         return;
       }
-      if (p.alive && p.pendingLevels > 0 && this.state === 'playing') {
+      if (p.pendingLevels > 0) {
         this.levelChoices = rollChoices(p, this.rng);
         if (this.levelChoices.length === 0) { p.pendingLevels = 0; return; }
         this.state = 'levelup';
@@ -792,7 +865,7 @@ export class Game {
       }
     } else if (this.state === 'dead' && this.endTimer > 0) {
       this.endTimer -= dt;
-      if (this.endTimer <= 0) this.ev.onEnd(false);
+      if (this.endTimer <= 0) this.ev.onEnd();
     }
   }
 
