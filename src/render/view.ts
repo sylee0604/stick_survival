@@ -30,11 +30,11 @@ export class View {
   private readonly labelText: string[] = [];
 
   private readonly b = {
-    obOutline: new Batch(Geo.quad(), 32, 0.8),
-    obFill: new Batch(Geo.quad(), 32, 0.81),
+    obOutline: new Batch(Geo.quad(), 64, 0.8),
+    obFill: new Batch(Geo.quad(), 64, 0.81),
     hazard: new Batch(Geo.spikeCluster(), 800, 1.0),
-    crystalOutline: new Batch(Geo.diamond(), 400, 1.1),
-    crystal: new Batch(Geo.diamond(), 400, 1.11),
+    crystalOutline: new Batch(Geo.diamond(), 600, 1.1),
+    crystal: new Batch(Geo.diamond(), 600, 1.11),
     orb: new Batch(Geo.circle(), 1200, 1.12),
     heart: new Batch(Geo.heart(), 400, 1.13),
     crateOutline: new Batch(Geo.quad(), 12, 1.14),

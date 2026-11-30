@@ -4,26 +4,26 @@
     "maxHp": 120,
     "xpNext": 29
   },
-  "moveDx": 3.62,
+  "moveDx": 3.38,
   "shots": 2,
   "spawn": {
     "time": 22,
     "enemies": 6,
     "shots": 2,
-    "spawned": 8,
+    "spawned": 6,
     "spawnedOnScreen": 0,
-    "hearts": 2,
+    "hearts": 0,
     "kills": 0,
-    "infights": 2
+    "infights": 0
   },
   "hearts": {
-    "kills": 3,
-    "heartsDropped": 3
+    "kills": 2,
+    "heartsDropped": 2
   },
   "levelupState": "levelup",
   "rangeVision": {
-    "before": 11.26,
-    "after": 15.97
+    "before": 10.5,
+    "after": 14.89
   },
   "saber": {
     "maxHp": 140,
@@ -42,55 +42,55 @@
       {
         "t": 30,
         "enemies": 7,
-        "kills": 5,
+        "kills": 4,
         "proj": 8,
-        "parts": 2
+        "parts": 4
       },
       {
         "t": 60,
-        "enemies": 10,
-        "kills": 16,
+        "enemies": 11,
+        "kills": 9,
         "proj": 7,
-        "parts": 4
+        "parts": 0
       },
       {
         "t": 90,
         "enemies": 13,
-        "kills": 21,
-        "proj": 7,
-        "parts": 6
+        "kills": 10,
+        "proj": 6,
+        "parts": 5
       },
       {
         "t": 120,
         "enemies": 17,
-        "kills": 26,
-        "proj": 13,
-        "parts": 7
+        "kills": 13,
+        "proj": 15,
+        "parts": 67
       },
       {
         "t": 150,
-        "enemies": 20,
-        "kills": 32,
-        "proj": 11,
-        "parts": 51
+        "enemies": 18,
+        "kills": 19,
+        "proj": 13,
+        "parts": 55
       }
     ],
     "final": {
-      "enemies": 22,
-      "kills": 37,
-      "hearts": 139,
-      "spawned": 161,
+      "enemies": 23,
+      "kills": 23,
+      "hearts": 115,
+      "spawned": 138,
       "spawnedOnScreen": 0,
-      "level": 9
+      "level": 8
     },
-    "worstStepMs": 6.9
+    "worstStepMs": 4.3
   },
   "stress": {
-    "enemies": 23,
-    "particles": 3102,
-    "projectiles": 8,
-    "drawCalls": 24,
-    "cpuMs": 1.78
+    "enemies": 24,
+    "particles": 3059,
+    "projectiles": 6,
+    "drawCalls": 23,
+    "cpuMs": 1.26
   },
   "deathState": "dead",
   "afterRetry": {

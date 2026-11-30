@@ -5,14 +5,14 @@ export interface Rect {
   hh: number;
 }
 
-export const ARENA_R = 46; // 고정 크기 원형 맵
+export const ARENA_R = 72; // 고정 크기 원형 맵 (46 → 72, 면적 약 2.4배)
 
 export function makeObstacles(rng: () => number): Rect[] {
   const out: Rect[] = [];
   let guard = 0;
-  while (out.length < 20 && guard++ < 500) {
+  while (out.length < 48 && guard++ < 1200) {
     const a = rng() * Math.PI * 2;
-    const d = 6 + Math.sqrt(rng()) * 35;
+    const d = 6 + Math.sqrt(rng()) * (ARENA_R - 10);
     const x = Math.cos(a) * d;
     const y = Math.sin(a) * d;
     const long = rng() < 0.5;

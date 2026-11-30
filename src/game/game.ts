@@ -56,7 +56,7 @@ export class Game {
   readonly proj = new Projectiles(3000);
   readonly parts = new Particles(6000);
   readonly haz = new Hazards(800);
-  readonly picks = new Pickups(1200);
+  readonly picks = new Pickups(1600);
   obstacles: Rect[] = [];
   readonly grid = new SpatialGrid(4, ARENA_R + 4, MAX_FIGHTERS);
   private readonly q = new Int32Array(MAX_FIGHTERS);
@@ -130,7 +130,7 @@ export class Game {
       e.alive = false;
       this.fighters.push(e);
     }
-    for (let i = 0; i < 90; i++) this.spawnCrystal(false);
+    for (let i = 0; i < 200; i++) this.spawnCrystal(false);
     this.camX = p.x; this.camY = p.y;
     this.state = 'playing';
   }
@@ -240,7 +240,7 @@ export class Game {
       this.crystalTimer = 0.4; // 1초 2개 → 0.4초마다 3개 (약 7.5개/초)
       let crystals = 0;
       for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRYSTAL) crystals++;
-      if (crystals < 110) for (let k = 0; k < 3; k++) this.spawnCrystal();
+      if (crystals < 220) for (let k = 0; k < 3; k++) this.spawnCrystal();
     }
   }
 
