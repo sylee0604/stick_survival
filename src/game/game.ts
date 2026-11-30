@@ -77,7 +77,7 @@ export class Game {
   viewHalfH = 10.5;
   camX = 0;
   camY = 0;
-  stats = { shots: 0, spawned: 0, spawnedOnScreen: 0, hearts: 0, kills: 0 };
+  stats = { shots: 0, spawned: 0, spawnedOnScreen: 0, hearts: 0, kills: 0, infights: 0 };
 
   constructor(readonly input: Input, readonly audio: Audio, readonly ev: GameEvents) {}
 
@@ -100,9 +100,9 @@ export class Game {
     return Math.max(0, this.eliteTimer);
   }
 
-  /** 플레이어(0) 대 적만 서로 공격. 적끼리는 안 싸움 */
+  /** 난전: 모두가 서로 적 (적끼리도 싸움) */
   static hostile(a: number, b: number): boolean {
-    return a !== b && (a === 0 || b === 0);
+    return a !== b;
   }
 
   // ───────────────────────── 시작 ─────────────────────────
@@ -119,7 +119,7 @@ export class Game {
     this.eliteTimer = ELITE_EVERY;
     this.endTimer = -1;
     this.shake = 0;
-    this.stats = { shots: 0, spawned: 0, spawnedOnScreen: 0, hearts: 0, kills: 0 };
+    this.stats = { shots: 0, spawned: 0, spawnedOnScreen: 0, hearts: 0, kills: 0, infights: 0 };
     this.fighters = [];
     const p = createFighter(0, true, '나', PLAYER_ACCENT, this.selectedWeapon, null);
     p.x = 0; p.y = 0;
@@ -188,7 +188,7 @@ export class Game {
     e.x = x; e.y = y;
     e.radius = elite ? 0.85 : 0.6;
     e.maxHp = e.hp = Math.round((28 + t * 0.32) * (elite ? 7 : 1));
-    e.level = 1 + Math.floor(t / 30);
+    e.level = e.baseLevel = 1 + Math.floor(t / 30);
     e.spawnShield = 0;
     e.cooldown = 0.8 + this.rng() * 1.2;
     const s = e.stats;
@@ -204,7 +204,7 @@ export class Game {
 
   private spawner(dt: number): void {
     const t = this.time;
-    const target = Math.min(MAX_FIGHTERS - 1, Math.floor(3 + t / 8)); // 동시 적 수 목표 (1분 10명, 2분 18명, 5분 40명)
+    const target = Math.min(MAX_FIGHTERS - 1, Math.floor(4 + t / 9)); // 동시 적 수 목표 (1분 10명, 2분 17명, 5분 37명)
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = Math.max(0.35, 1.6 - t / 180);
@@ -401,17 +401,13 @@ export class Game {
     }
   }
 
-  /** owner 기준 가장 가까운 적대 대상 (플레이어→적, 적→플레이어) */
+  /** owner를 뺀 가장 가까운 생존자 */
   nearestHostile(owner: number, x: number, y: number, maxD: number): number {
-    if (owner !== 0) {
-      const p = this.player;
-      return p.alive && (p.x - x) ** 2 + (p.y - y) ** 2 < maxD * maxD ? 0 : -1;
-    }
     let best = -1;
     let bd = maxD * maxD;
-    for (let i = 1; i < this.fighters.length; i++) {
+    for (let i = 0; i < this.fighters.length; i++) {
       const e = this.fighters[i];
-      if (!e.alive) continue;
+      if (!e.alive || i === owner) continue;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (d < bd) { bd = d; best = i; }
     }
@@ -694,12 +690,26 @@ export class Game {
     }
     const ha = this.rng() * Math.PI * 2;
     if (this.picks.spawn(e.x, e.y, PK_HEART, e.elite ? 40 : 10, Math.cos(ha) * 2.5, Math.sin(ha) * 2.5) >= 0) this.stats.hearts++;
+    const killer = attacker >= 0 ? this.fighters[attacker] : null;
     if (e.elite) {
       this.dropCrate(e.x, e.y);
-      this.ev.onFeed({ killer: '나', victim: e.name, weapon: WEAPONS[this.player.weapon].name, mine: true });
+      this.ev.onFeed({ killer: killer ? (killer.isPlayer ? '나' : killer.name || '졸라맨') : '?', victim: e.name, weapon: killer ? WEAPONS[killer.weapon].name : '', mine: attacker === 0 });
     }
-    this.player.kills++;
-    this.stats.kills++;
+    if (attacker === 0) {
+      this.player.kills++;
+      this.stats.kills++;
+    } else if (killer && killer.alive && !killer.isPlayer) {
+      // 적이 적을 잡으면 조금 강해짐 (최대 5번): 회복 + 공격력·체력·크기 증가
+      this.stats.infights++;
+      if (killer.level < killer.baseLevel + 5) {
+        killer.level++;
+        killer.stats.atkMul *= 1.1;
+        killer.maxHp = Math.round(killer.maxHp * 1.12);
+        killer.radius = Math.min(killer.elite ? 1.1 : 0.85, killer.radius + 0.05);
+      }
+      killer.hp = Math.min(killer.maxHp, killer.hp + killer.maxHp * 0.35);
+      this.emitRing(killer.x, killer.y, 10, 0xe8483b, 4, 0.4, 0.1);
+    }
     if (attacker === 0) this.audio.play('kill');
   }
 

@@ -4,25 +4,26 @@
     "maxHp": 120,
     "xpNext": 29
   },
-  "moveDx": 3.56,
+  "moveDx": 3.46,
   "shots": 2,
   "spawn": {
-    "time": 22,
+    "time": 18,
     "enemies": 5,
     "shots": 2,
-    "spawned": 5,
+    "spawned": 7,
     "spawnedOnScreen": 0,
-    "hearts": 0,
-    "kills": 0
+    "hearts": 2,
+    "kills": 0,
+    "infights": 2
   },
   "hearts": {
-    "kills": 3,
-    "heartsDropped": 3
+    "kills": 2,
+    "heartsDropped": 2
   },
   "levelupState": "levelup",
   "rangeVision": {
-    "before": 11.19,
-    "after": 15.97
+    "before": 10.5,
+    "after": 14.89
   },
   "saber": {
     "maxHp": 140,
@@ -40,56 +41,56 @@
       },
       {
         "t": 30,
-        "enemies": 3,
-        "kills": 16,
-        "proj": 5,
-        "parts": 0
+        "enemies": 6,
+        "kills": 4,
+        "proj": 7,
+        "parts": 2
       },
       {
         "t": 60,
-        "enemies": 7,
-        "kills": 47,
-        "proj": 10,
-        "parts": 58
+        "enemies": 9,
+        "kills": 9,
+        "proj": 6,
+        "parts": 53
       },
       {
         "t": 90,
-        "enemies": 8,
-        "kills": 87,
-        "proj": 14,
-        "parts": 172
+        "enemies": 12,
+        "kills": 13,
+        "proj": 8,
+        "parts": 3
       },
       {
         "t": 120,
-        "enemies": 16,
-        "kills": 144,
-        "proj": 24,
-        "parts": 88
+        "enemies": 17,
+        "kills": 18,
+        "proj": 10,
+        "parts": 40
       },
       {
         "t": 150,
-        "enemies": 11,
-        "kills": 226,
-        "proj": 31,
-        "parts": 132
+        "enemies": 20,
+        "kills": 23,
+        "proj": 16,
+        "parts": 33
       }
     ],
     "final": {
-      "enemies": 14,
-      "kills": 324,
-      "hearts": 324,
-      "spawned": 338,
+      "enemies": 23,
+      "kills": 31,
+      "hearts": 124,
+      "spawned": 147,
       "spawnedOnScreen": 0,
-      "level": 19
+      "level": 5
     },
-    "worstStepMs": 5.7
+    "worstStepMs": 3.9
   },
   "stress": {
-    "enemies": 13,
-    "particles": 3216,
-    "projectiles": 22,
-    "drawCalls": 25,
-    "cpuMs": 1.23
+    "enemies": 24,
+    "particles": 3002,
+    "projectiles": 12,
+    "drawCalls": 24,
+    "cpuMs": 1.38
   },
   "deathState": "dead",
   "afterRetry": {

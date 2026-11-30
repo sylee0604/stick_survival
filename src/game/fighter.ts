@@ -13,7 +13,7 @@ export function createFighter(idx: number, isPlayer: boolean, name: string, acce
     x: 0, y: 0, vx: 0, vy: 0, radius: 0.6,
     hp: BASE_HP, maxHp: BASE_HP, alive: true,
     facing: 0, aim: 0, weapon, cooldown: 0.5,
-    level: 1, xp: 0, xpNext: xpFor(1), kills: 0,
+    level: 1, baseLevel: 1, xp: 0, xpNext: xpFor(1), kills: 0,
     skills: {}, stats: baseStats(),
     stillTime: 0, walkPhase: 0, hitFlash: 0, firePose: 0, aiming: false,
     followQueue: 0, followTimer: 0, petTimer: 2,

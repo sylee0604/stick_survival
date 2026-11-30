@@ -33,6 +33,7 @@ export interface Fighter {
   weapon: number;
   cooldown: number;
   level: number;
+  baseLevel: number; // 적: 스폰 시 레벨 (처치로 오르는 상한 계산용)
   xp: number;
   xpNext: number;
   kills: number;
