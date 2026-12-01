@@ -191,11 +191,13 @@ export class View {
           break;
         }
         case PK_CRATE: {
-          const w = WEAPONS[pk.weapon[i]];
-          const bob = Math.sin(t * 3 + i) * 0.05;
-          crateOutline.push(x, y + bob, 0, 1.25, 1.25, INK);
-          crateFill.push(x, y + bob, 0, 1.05, 1.05, 0xfff7d6);
-          shape[w.shape].push(x, y + bob, Math.PI / 4, 0.8, 0.8, w.color);
+          // 레벨업 상자: 금색 상자 + 위쪽 화살표 2개
+          const bob = Math.sin(t * 3 + i) * 0.06;
+          const glow = 1.3 + Math.sin(t * 5) * 0.06;
+          crateOutline.push(x, y + bob, 0, glow, glow, INK);
+          crateFill.push(x, y + bob, 0, glow - 0.2, glow - 0.2, 0xf2c230);
+          shape.arrow.push(x - 0.22, y + bob, Math.PI / 2, 0.8, 1.2, INK);
+          shape.arrow.push(x + 0.22, y + bob, Math.PI / 2, 0.8, 1.2, INK);
           break;
         }
       }

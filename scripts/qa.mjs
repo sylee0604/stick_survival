@@ -76,6 +76,21 @@ await wait(2500);
 report.rangeVision = { before: vh0, after: (await diag()).viewHalfH };
 await page.screenshot({ path: `${out}/04-range-vision.png` });
 
+// 4-2) 레벨업 상자: 실제 키 이동으로 밟아서 즉시 레벨업
+report.levelBox = await page.evaluate(() => {
+  const S = window.__STICK__; S.start('bow', 31); const g = S.game; const p = g.player;
+  for (const f of g.fighters.slice(1)) f.alive = false;
+  g.picks.spawn(p.x + 2.5, p.y, 3, 0);
+  return { levelBefore: p.level };
+});
+await page.keyboard.down('KeyD'); await wait(900); await page.keyboard.up('KeyD');
+d = await diag();
+report.levelBox.state = d.state;
+report.levelBox.levelAfter = d.player.level;
+await page.screenshot({ path: `${out}/04b-levelbox.png` });
+await page.keyboard.press('Digit1');
+await wait(200);
+
 // 5) 광선검: 체력/이속 (같은 키 입력으로 활과 비교)
 report.saber = await page.evaluate(() => { const S = window.__STICK__; S.start('saber', 2); const p = S.game.player; return { maxHp: p.maxHp, hp: p.hp }; });
 await page.keyboard.down('KeyD'); await wait(1000);

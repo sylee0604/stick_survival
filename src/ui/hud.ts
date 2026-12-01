@@ -1,6 +1,6 @@
 import { WEAPONS, type WeaponDef } from '../data/weapons';
 import type { SkillDef } from '../data/skills';
-import type { FeedEvent, Game } from '../game/game';
+import { PK_CRATE, type FeedEvent, type Game } from '../game/game';
 import { ARENA_R } from '../game/world';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -112,6 +112,8 @@ export class Hud {
     c.beginPath(); c.arc(S / 2, S / 2, ARENA_R * k, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#bdb5a3';
     for (const o of g.obstacles) c.fillRect(tx(o.x - o.hw), ty(o.y + o.hh), o.hw * 2 * k, o.hh * 2 * k);
+    c.fillStyle = '#f2c230';
+    for (let i = 0; i < g.picks.count; i++) if (g.picks.kind[i] === PK_CRATE) c.fillRect(tx(g.picks.x[i]) - 3.5, ty(g.picks.y[i]) - 3.5, 7, 7);
     for (let i = 1; i < g.fighters.length; i++) {
       const e = g.fighters[i];
       if (!e.alive) continue;

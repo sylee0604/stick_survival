@@ -3,7 +3,7 @@ import { SKILL_INDEX, type SkillDef } from '../data/skills';
 import { createSeededRandom } from '../core/rng';
 import type { Input } from '../core/input';
 import type { Audio } from '../core/audio';
-import { BASE_SPEED, MAX_LEVEL, createFighter, learnSkill, recomputeStats, rollChoices, setWeapon, xpFor } from './fighter';
+import { BASE_SPEED, MAX_LEVEL, createFighter, learnSkill, recomputeStats, rollChoices, xpFor } from './fighter';
 import {
   Hazards, Particles, Pickups, Projectiles, markHit, wasHit,
   PF_CROSSJET, PF_GROUNDSPIKE, PF_HOMING, PF_PET, PF_RETURN, PF_SPIKETRAIL, PF_SPINNING, PF_VISUAL, PF_WALLPASS, PF_WAVE, PF_ZIGZAG,
@@ -66,6 +66,7 @@ export class Game {
   selectedWeapon = 0;
   levelChoices: SkillDef[] = [];
   private crystalTimer = 0;
+  private boxTimer = 35;
   private spawnTimer = 1;
   private eliteTimer = ELITE_EVERY;
   private endTimer = -1;
@@ -99,9 +100,9 @@ export class Game {
     return Math.max(0, this.eliteTimer);
   }
 
-  /** 난전: 모두가 서로 적 (적끼리도 싸움) */
+  /** 플레이어(0) 대 적만 서로 공격. 적끼리는 안 싸움 (적은 나만 노림) */
   static hostile(a: number, b: number): boolean {
-    return a !== b;
+    return a !== b && (a === 0 || b === 0);
   }
 
   // ───────────────────────── 시작 ─────────────────────────
@@ -113,6 +114,7 @@ export class Game {
     this.obstacles = makeObstacles(rng);
     this.time = 0;
     this.crystalTimer = 0;
+    this.boxTimer = 35;
     this.spawnTimer = 1.5;
     this.eliteTimer = ELITE_EVERY;
     this.endTimer = -1;
@@ -241,6 +243,22 @@ export class Game {
       let crystals = 0;
       for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRYSTAL) crystals++;
       if (crystals < 220) for (let k = 0; k < 3; k++) this.spawnCrystal();
+    }
+    // 레벨업 상자: 35초마다 내 근처(6~16칸)에 1개, 맵에 최대 3개
+    this.boxTimer -= dt;
+    if (this.boxTimer <= 0) {
+      this.boxTimer = 35;
+      let boxes = 0;
+      for (let i = 0; i < this.picks.count; i++) if (this.picks.kind[i] === PK_CRATE) boxes++;
+      const p = this.player;
+      for (let k = 0; k < 12 && boxes < 3; k++) {
+        const a = this.rng() * Math.PI * 2, d = 6 + this.rng() * 10;
+        const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+        if (pointInRects(x, y, 0.8, this.obstacles) || x * x + y * y > (ARENA_R - 2) ** 2) continue;
+        this.picks.spawn(x, y, PK_CRATE, 0);
+        this.ev.onToast('근처에 레벨업 상자가 나타났다!');
+        break;
+      }
     }
   }
 
@@ -386,13 +404,13 @@ export class Game {
     }
   }
 
-  /** owner를 뺀 가장 가까운 생존자 */
+  /** owner 기준 가장 가까운 적대 대상 (플레이어→적, 적→플레이어) */
   nearestHostile(owner: number, x: number, y: number, maxD: number): number {
     let best = -1;
     let bd = maxD * maxD;
     for (let i = 0; i < this.fighters.length; i++) {
       const e = this.fighters[i];
-      if (!e.alive || i === owner) continue;
+      if (!e.alive || !Game.hostile(owner, i)) continue;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (d < bd) { bd = d; best = i; }
     }
@@ -678,6 +696,7 @@ export class Game {
     const killer = attacker >= 0 ? this.fighters[attacker] : null;
     if (attacker === 0) this.addXp(this.player, (12 + t / 12) * (e.elite ? 5 : 1)); // 처치 경험치
     if (e.elite) {
+      this.picks.spawn(e.x, e.y, PK_CRATE, 0); // 정예는 레벨업 상자를 떨굼
       this.ev.onFeed({ killer: killer ? (killer.isPlayer ? '나' : killer.name || '졸라맨') : '?', victim: e.name, weapon: killer ? WEAPONS[killer.weapon].name : '', mine: attacker === 0 });
     }
     if (attacker === 0) {
@@ -772,10 +791,10 @@ export class Game {
       }
       if (d2 < (f.radius + 0.4) ** 2) {
         if (kind === PK_CRATE) {
-          if (pk.weapon[i] === f.weapon) continue;
-          setWeapon(f, pk.weapon[i]);
-          this.ev.onToast(`무기 획득: ${WEAPONS[f.weapon].name}`);
-          this.audio.play('level');
+          // 레벨업 상자: 다음 레벨까지 남은 경험치를 바로 채움
+          if (f.level >= MAX_LEVEL) continue;
+          this.addXp(f, (f.xpNext - f.xp) / f.stats.xpMul + 0.01);
+          this.ev.onToast('레벨업 상자 획득!');
         } else if (kind === PK_HEART) {
           if (f.hp >= f.maxHp) continue; // 체력 가득이면 남겨둠
           f.hp = Math.min(f.maxHp, f.hp + pk.value[i] * f.stats.heartHeal);
