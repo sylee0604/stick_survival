@@ -80,7 +80,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'size', name: '화살 크기 증가', tag: '공격 속성', desc: '투사체 크기와 맞는 범위 +25% (근접은 베기 범위)', max: INF, botWeight: 2, apply: (s) => { s.sizeMul *= 1.25; } },
   { id: 'pierce', name: '관통', tag: '공격 속성', desc: '적을 1명 더 관통', max: INF, botWeight: 2, apply: (s) => { s.pierce += 1; } },
   { id: 'blast', name: '폭격', tag: '공격 속성', desc: '투사체가 맞으면 작은 폭발 (겹칠수록 범위·피해 증가)', max: INF, botWeight: 1, apply: (s) => { s.blast += 1; } },
-  { id: 'crit', name: '치명타', tag: '공격 속성', desc: '20% 확률로 2배 피해', max: INF, botWeight: 2, apply: (s) => { s.critChance += 0.2; } },
+  { id: 'crit', name: '치명타', tag: '공격 속성', desc: '20% 확률로 2배 피해 (100%를 넘으면 넘은 만큼 치명타 피해 증가)', max: INF, botWeight: 2, apply: (s) => { s.critChance += 0.2; } },
   { id: 'wallpass', name: '벽 뚫기', tag: '공격 속성', desc: '투사체가 벽을 통과 (강력 추천)', max: 1, botWeight: 2, apply: (s) => { s.wallPass = true; } },
   { id: 'follower', name: '추적', tag: '공격 속성', desc: '투사체가 가까운 적을 따라간다', max: 1, botWeight: 2, apply: (s) => { s.homing = true; } },
   // ── 궤적 (하나만 유지, 새로 고르면 교체)

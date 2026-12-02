@@ -807,7 +807,7 @@ export class Game {
     const a = attacker >= 0 ? this.fighters[attacker] : null;
     let crit = false;
     if (canCrit && a && a.stats.critChance > 0 && this.rng() < Math.min(1, a.stats.critChance)) {
-      amount *= 2;
+      amount *= 2 + Math.max(0, a.stats.critChance - 1); // 100%를 넘은 치명타 확률은 치명타 피해 배율로 전환
       crit = true;
     }
     amount *= e.stats.dmgTakenMul;
@@ -904,6 +904,15 @@ export class Game {
     if (f.level >= MAX_LEVEL) f.xp = 0;
   }
 
+  /** 경험치 소모 없이 레벨 +1 (레벨업 상자) */
+  grantLevel(f: Fighter): void {
+    f.level++;
+    f.xpNext = xpFor(f.level);
+    f.hp = Math.min(f.maxHp, f.hp + 10);
+    f.pendingLevels++;
+    this.emitRing(f.x, f.y, 16, 0xf0b400, 6, 0.5, 0.12);
+  }
+
   chooseSkill(index: number): void {
     if (this.state !== 'levelup') return;
     const s = this.levelChoices[index];
@@ -964,9 +973,9 @@ export class Game {
       }
       if (d2 < (f.radius + 0.4) ** 2) {
         if (kind === PK_CRATE) {
-          // 레벨업 상자: 다음 레벨까지 남은 경험치를 바로 채움
+          // 레벨업 상자: 경험치와 상관없이 레벨만 +1 (모아둔 경험치는 그대로 유지)
           if (f.level >= MAX_LEVEL) continue;
-          this.addXp(f, (f.xpNext - f.xp) / f.stats.xpMul + 0.01);
+          this.grantLevel(f);
           this.ev.onToast('레벨업 상자 획득!');
         } else if (kind === PK_HEART) {
           if (f.hp >= f.maxHp) continue; // 체력 가득이면 남겨둠

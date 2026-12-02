@@ -35,7 +35,8 @@ export function recomputeStats(f: Fighter): void {
     for (let k = 0; k < f.skills[id]; k++) def.apply(s);
   }
   f.stats = s;
-  const newMax = Math.max(40, BASE_HP + s.maxHpBonus + WEAPONS[f.weapon].hpBonus);
+  // 하한 1: 생명 교환을 계속 먹어 스스로 핸디캡을 걸 수 있음
+  const newMax = Math.max(1, BASE_HP + s.maxHpBonus + WEAPONS[f.weapon].hpBonus);
   const diff = newMax - f.maxHp;
   f.maxHp = newMax;
   if (diff > 0) f.hp += diff;
@@ -60,8 +61,6 @@ export function availableSkills(f: Fighter): SkillDef[] {
   if (w.homing) ex.add('follower');
   // 궤적은 지금 가진 것만 제외 (다른 궤적은 교체용으로 계속 나옴)
   if (!f.isPlayer) for (const id of ['revive', 'xp', 'heart', 'magnet', 'exchange']) ex.add(id); // 정예에게 의미 없는 스킬
-  if (f.maxHp <= 60) ex.add('exchange');
-  if (f.stats.critChance >= 1) ex.add('crit'); // 치명타 확률 100%면 더 안 나옴
   return SKILLS.filter((s) => !ex.has(s.id) && (f.skills[s.id] ?? 0) < s.max && (f.isPlayer || s.botWeight > 0));
 }
 
