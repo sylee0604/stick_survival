@@ -46,7 +46,7 @@ export const WEAPONS: WeaponDef[] = [
   { ...base, id: 'crossbomb', name: '십자폭탄', desc: '터지면 4방향으로 불꽃이 뻗는다. 벽 통과.', shape: 'disc', color: 0xe0601a, dmg: 16, cooldown: 1.05, speed: 10, range: 8, size: 0.42, wallPass: true, behavior: 'cross', aoe: 1.4, hitRadius: 0.45 },
   { ...base, id: 'javelin', name: '투창', desc: '느리지만 강하고 빠른 창. 2명 관통.', shape: 'spear', color: 0x5a4632, dmg: 38, cooldown: 1.0, speed: 25, range: 13, size: 1.4, pierce: 2 },
   { ...base, id: 'fireball', name: '파이어볼', desc: '맞으면 작게 폭발하는 불덩이.', shape: 'disc', color: 0xff6a1a, dmg: 24, cooldown: 0.8, speed: 11, range: 10, size: 0.55, behavior: 'explode', aoe: 1.6, hitRadius: 0.55 },
-  { ...base, id: 'laser', name: '레이저', desc: '즉시 닿는 광선. 벽 무시, 모두 관통.', kind: 'laser', shape: 'arrow', color: 0xe0202a, dmg: 19, cooldown: 0.75, speed: 0, range: 10, size: 1, pierce: 99, wallPass: true },
+  { ...base, id: 'laser', name: '레이저', desc: '아주 빠른 광선탄. 벽 무시, 모두 관통.', shape: 'spear', color: 0xe0202a, dmg: 19, cooldown: 0.7, speed: 38, range: 11, size: 1.6, pierce: 99, wallPass: true, hitRadius: 0.3 },
   { ...base, id: 'groundspike', name: '땅가시', desc: '땅을 타고 가시가 솟는다. 벽 통과.', kind: 'groundspike', shape: 'arrow', color: 0x444444, dmg: 16, cooldown: 0.85, speed: 16, range: 8, size: 1, pierce: 99, wallPass: true },
   { ...base, id: 'saber', name: '광선검', desc: '근접 부채꼴 베기. 이동속도 +20%, 체력 +20.', kind: 'melee', shape: 'spear', color: 0x2a9df4, dmg: 30, cooldown: 0.45, speed: 0, range: 2.5, size: 1, pierce: 99, wallPass: true, moveMul: 1.2, hpBonus: 20 },
   { ...base, id: 'sickle', name: '낫', desc: '끝에서 잠시 회전하며 계속 벤다. 벽 통과.', shape: 'sickle', color: 0x555555, dmg: 14, cooldown: 0.9, speed: 13, range: 7, size: 0.9, pierce: 99, wallPass: true, behavior: 'spinEnd', hitRadius: 0.6 },

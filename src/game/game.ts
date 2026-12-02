@@ -594,29 +594,47 @@ export class Game {
         }
         break;
       }
-      case 'laser': this.laser(f, ox, oy, ang, range, dmg, color); break;
-      case 'melee': this.slash(f, ang, range * Math.sqrt(s.sizeMul), dmg, color); break;
+      case 'melee':
+        this.slash(f, ang, range * Math.sqrt(s.sizeMul), dmg, color);
+        this.emitBolt(f, ox, oy, ang, 7 * s.rangeMul, dmg, color);
+        break;
       case 'groundspike': {
+        // 땅가시: 가시가 깔리는 줄 자체가 궤적(지그재그·S자 등)과 추적을 따름
         const speed = w.speed * s.projSpeedMul;
-        this.proj.spawn(ox, oy, ang, speed, range / speed, dmg, f.idx, f.weapon, PF_VISUAL | PF_GROUNDSPIKE | PF_WALLPASS, color, 1, 0, 0, 0);
+        let gflags = PF_VISUAL | PF_GROUNDSPIKE | PF_WALLPASS | this.pathFlags(s);
+        if (s.homing) gflags |= PF_HOMING;
+        const life = (range / speed) * (s.path === 5 ? 1.6 : 1);
+        const gi = this.proj.spawn(ox, oy, ang, speed, life, dmg, f.idx, f.weapon, gflags, color, 1, 0, 0, 0);
+        if (gi >= 0) {
+          f.shotSide = -f.shotSide;
+          this.proj.side[gi] = f.shotSide;
+          if (s.path === 5) { this.proj.orbR[gi] = f.radius + 0.4; this.proj.x[gi] = f.x; this.proj.y[gi] = f.y; }
+        }
         break;
       }
     }
   }
 
-  private laser(f: Fighter, ox: number, oy: number, ang: number, range: number, dmg: number, color: number): void {
-    const cs = Math.cos(ang), sn = Math.sin(ang);
-    for (const e of this.fighters) {
-      if (!e.alive || !Game.hostile(f.idx, e.idx)) continue;
-      const dx = e.x - ox, dy = e.y - oy;
-      const along = dx * cs + dy * sn;
-      if (along < 0 || along > range) continue;
-      const perp = Math.abs(-dx * sn + dy * cs);
-      if (perp < e.radius + 0.25) this.damage(e, dmg, f.idx, ang, true);
+  private pathFlags(s: Stats): number {
+    return s.path === 1 ? PF_WAVE : s.path === 2 ? PF_ZIGZAG : s.path === 3 ? PF_SCURVE : s.path === 4 ? PF_CURVE : s.path === 5 ? PF_ORBIT : 0;
+  }
+
+  /** 근접(광선검): 투사체 특성(궤적·저격·관통·추적·폭격·가시 흔적·벽 뚫기)이 하나라도 있으면 그 특성을 따르는 검기/광탄을 함께 날림 (피해 50%) */
+  private emitBolt(f: Fighter, ox: number, oy: number, ang: number, range: number, dmg: number, color: number): void {
+    const s = f.stats;
+    const has = s.path > 0 || s.homing || s.spikes > 0 || s.blast > 0 || s.pierce > 0 || s.wallPass || s.projSpeedMul > 1.001;
+    if (!has) return;
+    let flags = PF_WALLPASS | this.pathFlags(s);
+    if (s.homing) flags |= PF_HOMING;
+    if (s.spikes > 0) flags |= PF_SPIKETRAIL;
+    const speed = 17 * s.projSpeedMul;
+    const life = (range / speed) * (s.path === 5 ? 1.6 : 1);
+    const i = this.proj.spawn(ox, oy, ang, speed, life, dmg * 0.5, f.idx, f.weapon, flags, color, 1.0 * s.sizeMul, 0.4 * s.sizeMul, s.pierce, 0);
+    if (i >= 0) {
+      f.shotSide = -f.shotSide;
+      this.proj.side[i] = f.shotSide;
+      if (s.path === 5) { this.proj.orbR[i] = f.radius + 0.4; this.proj.x[i] = f.x; this.proj.y[i] = f.y; }
     }
-    const i = this.proj.spawn(ox + cs * range * 0.5, oy + sn * range * 0.5, ang, 0, 0.14, 0, f.idx, f.weapon, PF_VISUAL, color, range, 0, 0, 0);
-    if (i >= 0) this.proj.trail[i] = 1; // 1 = 광선 표시
-    this.emit(ox + cs * range, oy + sn * range, 4, color, 3, 0.25, 0.12);
   }
 
   private slash(f: Fighter, ang: number, range: number, dmg: number, color: number): void {

@@ -44,10 +44,8 @@ export function recomputeStats(f: Fighter): void {
 }
 
 const PATHS = ['wave', 'zigzag', 'scurve', 'curve', 'orbit'];
+// 무기 때문에 효과가 '완전히 똑같은' 경우만 제외 (근접·레이저는 투사체 특성이 검기/광탄에 적용되므로 제외 안 함)
 const EXCLUDE: Record<string, string[]> = {
-  melee: [...PATHS, 'follower', 'spikes', 'pierce', 'sniper', 'wallpass', 'blast', 'burst'], // 근접: 투사체 스킬 제외 (저격 포함)
-  laser: [...PATHS, 'follower', 'pierce', 'wallpass', 'spikes', 'blast'],
-  groundspike: [...PATHS, 'follower', 'pierce', 'wallpass', 'spikes', 'blast'],
   boomerang: ['pierce'],
   spinEnd: ['pierce', 'wallpass'],
   explode: ['pierce'],
@@ -57,7 +55,8 @@ const EXCLUDE: Record<string, string[]> = {
 export function availableSkills(f: Fighter): SkillDef[] {
   const w = WEAPONS[f.weapon];
   const ex = new Set<string>([...(EXCLUDE[w.kind] ?? []), ...(EXCLUDE[w.behavior] ?? [])]);
-  if (w.wallPass) ex.add('wallpass');
+  if (w.wallPass && w.kind === 'proj') ex.add('wallpass');
+  if (w.pierce >= 99 && w.kind === 'proj') ex.add('pierce'); // 이미 모두 관통하는 투사체 무기
   if (w.homing) ex.add('follower');
   // 궤적은 지금 가진 것만 제외 (다른 궤적은 교체용으로 계속 나옴)
   if (!f.isPlayer) for (const id of ['revive', 'xp', 'heart', 'magnet', 'exchange']) ex.add(id); // 정예에게 의미 없는 스킬
@@ -91,7 +90,9 @@ function rollFrom(f: Fighter, src: SkillDef[], rng: () => number, n: number): Sk
   const out: SkillDef[] = [];
   while (out.length < n && pool.length > 0) {
     let pick = 0;
-    const weight = (s: SkillDef) => (f.isPlayer ? (s.id === 'range' ? 2 : 1) : Math.max(1, s.botWeight));
+    // 플레이어: 궤적이 아직 없으면 궤적 카드 3배, 있으면 1.5배 (다른 궤적으로 바꿔볼 수 있게) / 사거리 2배
+    const hasPath = f.stats.path > 0;
+    const weight = (s: SkillDef) => (f.isPlayer ? (s.tag === '궤적' ? (hasPath ? 1.5 : 3) : s.id === 'range' ? 2 : 1) : Math.max(1, s.botWeight));
     let total = 0;
     for (const s of pool) total += weight(s);
     let r = rng() * total;
