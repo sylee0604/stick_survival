@@ -33,7 +33,7 @@ export class View {
   private readonly b = {
     obOutline: new Batch(Geo.quad(), 128, 0.8),
     obFill: new Batch(Geo.quad(), 128, 0.81),
-    hazard: new Batch(Geo.spikeCluster(), 800, 1.0),
+    hazard: new Batch(Geo.spikeCluster(), 3000, 1.0),
     crystalOutline: new Batch(Geo.diamond(), 1000, 1.1),
     crystal: new Batch(Geo.diamond(), 1000, 1.11),
     orb: new Batch(Geo.circle(), 1200, 1.12),
@@ -44,15 +44,15 @@ export class View {
     body: new Batch(Geo.circle(), 80, 3.0),
     ring: new Batch(Geo.ring(0.84), 140, 3.05),
     aim: new Batch(Geo.circle(), 8, 2.5),
-    beam: new Batch(Geo.quad(), 300, 3.9),
-    slash: new Batch(Geo.slash(), 100, 3.9),
+    beam: new Batch(Geo.quad(), 1500, 3.9),
+    slash: new Batch(Geo.slash(), 600, 3.9),
     shape: {
-      arrow: new Batch(Geo.arrow(), 3000, 4),
-      spear: new Batch(Geo.spear(), 1500, 4),
-      star: new Batch(Geo.star(), 3000, 4),
-      vee: new Batch(Geo.vee(), 1500, 4),
-      disc: new Batch(Geo.circle(), 1500, 4),
-      sickle: new Batch(Geo.sickle(), 1500, 4),
+      arrow: new Batch(Geo.arrow(), 6200, 4),
+      spear: new Batch(Geo.spear(), 6200, 4),
+      star: new Batch(Geo.star(), 6200, 4),
+      vee: new Batch(Geo.vee(), 6200, 4),
+      disc: new Batch(Geo.circle(), 6200, 4),
+      sickle: new Batch(Geo.sickle(), 6200, 4),
     } as Record<ShapeId, Batch>,
     pq: new Batch(Geo.quad(), 6000, 5),
     pbar: new Batch(Geo.bar(), 400, 5.01),
@@ -264,12 +264,17 @@ export class View {
   private drawProjectiles(g: Game): void {
     const p = g.proj;
     const { shape, beam, slash } = this.b;
+    // 화면 1유닛당 실제 픽셀 수 (해상도 배율 포함). 시야가 넓어지거나 해상도가 낮아져도
+    // 얇은 화살·창이 최소 약 2.5픽셀 두께를 유지하도록 두께만 키움 (반투명하게 깜빡이는 현상 방지)
+    const ppu = (this.height * this.renderer.getPixelRatio()) / this.viewH;
+    const minThin = 2.5 / (0.07 * ppu);
+    const minBeam = 2.5 / ppu;
     for (let i = 0; i < p.count; i++) {
       const fl = p.flags[i];
       if (fl & PF_GROUNDSPIKE) continue;
       if (fl & PF_VISUAL) {
         const k = Math.max(0, p.life[i] / p.maxLife[i]);
-        if (p.trail[i] === 1) beam.push(p.x[i], p.y[i], p.base[i], p.size[i], 0.08 + 0.22 * k, p.color[i]);
+        if (p.trail[i] === 1) beam.push(p.x[i], p.y[i], p.base[i], p.size[i], Math.max(minBeam, 0.08 + 0.22 * k), p.color[i]);
         else if (p.trail[i] === 2) slash.push(p.x[i], p.y[i], p.base[i], p.size[i] * (1.1 - k * 0.2), p.size[i] * (1.1 - k * 0.2), p.color[i]);
         continue;
       }
@@ -282,7 +287,8 @@ export class View {
       let s = p.size[i];
       if (fl & PF_SPINNING) s *= 1.15;
       if (w.behavior === 'explode' || w.behavior === 'cross') s *= 1 + Math.sin(p.t[i] * 20) * 0.08;
-      shape[w.shape].push(p.x[i], p.y[i], rot, s, s, p.color[i]);
+      const thin = w.shape === 'arrow' || w.shape === 'spear';
+      shape[w.shape].push(p.x[i], p.y[i], rot, s, thin ? Math.max(s, Math.min(s * 3, minThin)) : s, p.color[i]);
     }
   }
 

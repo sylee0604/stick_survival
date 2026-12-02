@@ -65,9 +65,17 @@ export class Projectiles extends SoA {
   hitLo = this.u(); hitHi = this.u(); spin = this.f();
   side = this.f(); orbR = this.f(); // 커브 방향 / 회전 반지름
 
+  dropped = 0; // 풀이 꽉 차서 덮어쓴 횟수 (진단용)
+  private cursor = 0;
+
   spawn(x: number, y: number, ang: number, speed: number, life: number, dmg: number, owner: number, weapon: number, flags: number, color: number, size: number, hitR: number, pierce: number, aoe: number): number {
-    const i = this.alloc();
-    if (i < 0) return -1;
+    let i = this.alloc();
+    if (i < 0) {
+      // 풀이 꽉 차면 새 탄을 버리지 않고 기존 탄을 돌아가며 덮어씀 (내 탄이 사라지거나 피해가 안 들어가는 문제 방지)
+      this.dropped++;
+      i = this.cursor;
+      this.cursor = (this.cursor + 1) % this.capacity;
+    }
     this.x[i] = x; this.y[i] = y;
     this.vx[i] = Math.cos(ang) * speed; this.vy[i] = Math.sin(ang) * speed;
     this.speed[i] = speed; this.base[i] = ang;
@@ -100,9 +108,17 @@ export class Hazards extends SoA {
   x = this.f(); y = this.f(); life = this.f(); dmg = this.f(); rot = this.f(); grow = this.f();
   owner = this.n(); hitLo = this.u(); hitHi = this.u();
 
+  dropped = 0;
+  private cursor = 0;
+
   spawn(x: number, y: number, life: number, dmg: number, owner: number, rot: number): void {
-    const i = this.alloc();
-    if (i < 0) return;
+    let i = this.alloc();
+    if (i < 0) {
+      // 꽉 차면 새 덫을 버리지 않고 돌아가며 덮어씀 (덫이 안 깔려 피해가 안 들어가던 문제 수정)
+      this.dropped++;
+      i = this.cursor;
+      this.cursor = (this.cursor + 1) % this.capacity;
+    }
     this.x[i] = x; this.y[i] = y; this.life[i] = life; this.dmg[i] = dmg; this.owner[i] = owner;
     this.hitLo[i] = 0; this.hitHi[i] = 0; this.rot[i] = rot; this.grow[i] = 0;
   }

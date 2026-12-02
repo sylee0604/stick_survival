@@ -57,9 +57,9 @@ export class Game {
   state: GameState = 'menu';
   rng = createSeededRandom(Date.now() & 0xffffffff);
   fighters: Fighter[] = [];
-  readonly proj = new Projectiles(3000);
+  readonly proj = new Projectiles(6000);
   readonly parts = new Particles(6000);
-  readonly haz = new Hazards(800);
+  readonly haz = new Hazards(3000);
   readonly picks = new Pickups(2600);
   obstacles: Rect[] = [];
   readonly grid = new SpatialGrid(4, ARENA_R + 4, MAX_FIGHTERS);
@@ -944,7 +944,7 @@ export class Game {
       const magnet = (kind === PK_CRATE ? 0 : kind === PK_HEART ? 3.0 : kind === PK_CRYSTAL ? 3.5 : 9.0) * f.stats.magnet; // 처치 구슬은 멀리서도 빨려옴, 크리스탈은 가까이 가야 함 (자석 스킬로 확대)
       if (d2 < magnet * magnet && d2 > 0.0001 && !(kind === PK_HEART && f.hp >= f.maxHp)) {
         const d = Math.sqrt(d2);
-        const pull = (kind === PK_HEART ? 12 : 18) * dt;
+        const pull = (kind === PK_HEART ? 12 : 18) * Math.sqrt(f.stats.magnet) * dt; // 자석이 셀수록 빨리 끌려옴
         pk.x[i] += (dx / d) * Math.min(d, pull);
         pk.y[i] += (dy / d) * Math.min(d, pull);
       }

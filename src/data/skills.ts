@@ -116,7 +116,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'all', name: '전 능력치 업', tag: '능력치', desc: '공격·방어·이동·체력 소폭 증가', max: INF, botWeight: 3, apply: (s) => { s.atkMul *= 1.06; s.dmgTakenMul *= 0.95; s.moveMul *= 1.04; s.maxHpBonus += 8; } },
   { id: 'xp', name: '경험치 증가', tag: '능력치', desc: '얻는 경험치 +50%', max: INF, botWeight: 1, apply: (s) => { s.xpMul += 0.5; } },
   { id: 'heart', name: '하트 회복량 증가', tag: '능력치', desc: '하트 회복량 +60%', max: INF, botWeight: 1, apply: (s) => { s.heartHeal += 0.6; } },
-  { id: 'magnet', name: '자석', tag: '능력치', desc: '경험치·하트를 끌어오는 범위 +60%', max: INF, botWeight: 1, apply: (s) => { s.magnet += 0.6; } },
+  { id: 'magnet', name: '자석', tag: '능력치', desc: '경험치·하트를 끌어오는 범위 +150%, 끌려오는 속도도 빨라짐', max: INF, botWeight: 1, apply: (s) => { s.magnet += 1.5; } },
   // ── 특수
   { id: 'rage', name: '분노', tag: '특수', desc: '체력이 적을수록 공격력 증가 (체력이 바닥이면 최대 +60%)', max: INF, botWeight: 1, apply: (s) => { s.rage += 1; } },
   { id: 'coward', name: '겁쟁이', tag: '특수', desc: '이동속도 +20%, 받는 피해 +10%', max: INF, botWeight: 1, apply: (s) => { s.moveMul *= 1.2; s.dmgTakenMul *= 1.1; } },
