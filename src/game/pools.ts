@@ -52,6 +52,9 @@ export const PF_SPINNING = 128;
 export const PF_CROSSJET = 256;
 export const PF_GROUNDSPIKE = 512;
 export const PF_PET = 1024;
+export const PF_SCURVE = 2048;
+export const PF_CURVE = 4096;
+export const PF_ORBIT = 8192;
 
 export class Projectiles extends SoA {
   x = this.f(); y = this.f(); vx = this.f(); vy = this.f();
@@ -60,6 +63,7 @@ export class Projectiles extends SoA {
   dmg = this.f(); size = this.f(); hitR = this.f(); aoe = this.f(); trail = this.f();
   owner = this.n(); weapon = this.n(); pierce = this.n(); flags = this.n(); color = this.u();
   hitLo = this.u(); hitHi = this.u(); spin = this.f();
+  side = this.f(); orbR = this.f(); // 커브 방향 / 회전 반지름
 
   spawn(x: number, y: number, ang: number, speed: number, life: number, dmg: number, owner: number, weapon: number, flags: number, color: number, size: number, hitR: number, pierce: number, aoe: number): number {
     const i = this.alloc();
@@ -70,7 +74,7 @@ export class Projectiles extends SoA {
     this.life[i] = life; this.maxLife[i] = life; this.t[i] = 0;
     this.dmg[i] = dmg; this.owner[i] = owner; this.weapon[i] = weapon; this.flags[i] = flags;
     this.color[i] = color; this.size[i] = size; this.hitR[i] = hitR; this.pierce[i] = pierce; this.aoe[i] = aoe;
-    this.hitLo[i] = 0; this.hitHi[i] = 0; this.trail[i] = 0; this.spin[i] = 0;
+    this.hitLo[i] = 0; this.hitHi[i] = 0; this.trail[i] = 0; this.spin[i] = 0; this.side[i] = 1; this.orbR[i] = 0;
     return i;
   }
 }

@@ -17,6 +17,7 @@ export function createFighter(idx: number, isPlayer: boolean, name: string, acce
     skills: {}, stats: baseStats(),
     stillTime: 0, walkPhase: 0, hitFlash: 0, firePose: 0, aiming: false,
     followQueue: 0, followTimer: 0, petTimer: 2,
+    burstQueue: 0, burstTimer: 0, burstIndex: 0, petTimers: new Float32Array(5).fill(1.5), walkTimer: 0, ringTimer: 2, revivesUsed: 0, shotSide: 1,
     spawnShield: 3, satHit: new Float32Array(MAX_FIGHTERS), lastAttacker: -1, lastHurt: -99,
     pendingLevels: 0, bot, deathTime: 0, zoneTick: 0,
   };
@@ -41,10 +42,11 @@ export function recomputeStats(f: Fighter): void {
   f.hp = Math.min(f.hp, f.maxHp);
 }
 
+const PATHS = ['wave', 'zigzag', 'scurve', 'curve', 'orbit'];
 const EXCLUDE: Record<string, string[]> = {
-  melee: ['wave', 'zigzag', 'follower', 'spikes', 'pierce', 'sniper', 'wallpass'],
-  laser: ['wave', 'zigzag', 'follower', 'pierce', 'wallpass', 'spikes'],
-  groundspike: ['wave', 'zigzag', 'follower', 'pierce', 'wallpass', 'spikes'],
+  melee: [...PATHS, 'follower', 'spikes', 'pierce', 'sniper', 'wallpass', 'blast', 'burst'],
+  laser: [...PATHS, 'follower', 'pierce', 'wallpass', 'spikes', 'blast'],
+  groundspike: [...PATHS, 'follower', 'pierce', 'wallpass', 'spikes', 'blast'],
   boomerang: ['pierce'],
   spinEnd: ['pierce', 'wallpass'],
   explode: ['pierce'],
@@ -56,20 +58,41 @@ export function availableSkills(f: Fighter): SkillDef[] {
   const ex = new Set<string>([...(EXCLUDE[w.kind] ?? []), ...(EXCLUDE[w.behavior] ?? [])]);
   if (w.wallPass) ex.add('wallpass');
   if (w.homing) ex.add('follower');
-  if (f.skills.wave) ex.add('zigzag');
-  if (f.skills.zigzag) ex.add('wave');
+  // 궤적은 지금 가진 것만 제외 (다른 궤적은 교체용으로 계속 나옴)
+  if (!f.isPlayer) for (const id of ['spray', 'revive', 'xp', 'heart', 'magnet', 'exchange']) ex.add(id); // 정예에게 의미 없는 스킬
   if (f.maxHp <= 60) ex.add('exchange');
   if (f.stats.critChance >= 1) ex.add('crit'); // 치명타 확률 100%면 더 안 나옴
   return SKILLS.filter((s) => !ex.has(s.id) && (f.skills[s.id] ?? 0) < s.max && (f.isPlayer || s.botWeight > 0));
 }
 
+/** 레벨업 카드 3장: 1장은 투사체 특성(공격 속성·궤적), 1장은 덫·위성·종자·방어·특수, 1장은 아무거나 */
 export function rollChoices(f: Fighter, rng: () => number, n = 3): SkillDef[] {
-  const pool = availableSkills(f);
+  const all = availableSkills(f);
+  if (!f.isPlayer || n !== 3) return rollFrom(f, all, rng, n);
+  const out: SkillDef[] = [];
+  const take = (pool: SkillDef[]) => {
+    const left = pool.filter((s) => !out.includes(s));
+    const c = rollFrom(f, left, rng, 1)[0];
+    if (c) out.push(c);
+  };
+  take(all.filter((s) => s.tag === '공격 속성' || s.tag === '궤적'));
+  take(all.filter((s) => ['덫', '위성', '종자', '방어', '특수'].includes(s.tag)));
+  while (out.length < 3) {
+    const before = out.length;
+    take(all);
+    if (out.length === before) break;
+  }
+  // 섞어서 순서 무작위
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+
+function rollFrom(f: Fighter, src: SkillDef[], rng: () => number, n: number): SkillDef[] {
+  const pool = [...src];
   const out: SkillDef[] = [];
   while (out.length < n && pool.length > 0) {
     let pick = 0;
-    // 플레이어: 사거리·시야 확장은 2배 확률, 나머지 균등
-    const weight = (s: SkillDef) => (f.isPlayer ? (s.id === 'range' ? 2 : 1) : s.botWeight);
+    const weight = (s: SkillDef) => (f.isPlayer ? (s.id === 'range' ? 2 : 1) : Math.max(1, s.botWeight));
     let total = 0;
     for (const s of pool) total += weight(s);
     let r = rng() * total;
@@ -84,6 +107,7 @@ export function rollChoices(f: Fighter, rng: () => number, n = 3): SkillDef[] {
 }
 
 export function learnSkill(f: Fighter, id: string): void {
+  if (PATHS.includes(id)) for (const p of PATHS) delete f.skills[p]; // 궤적은 교체
   f.skills[id] = (f.skills[id] ?? 0) + 1;
   recomputeStats(f);
 }

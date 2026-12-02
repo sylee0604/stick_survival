@@ -45,6 +45,14 @@ export interface Fighter {
   firePose: number;
   aiming: boolean; // 조준 중(발사 버튼 유지) → 자세/시선 유지 // 최근 사격 후 남은 시간 (자세 표시)
   followQueue: number; // 남은 후속공격 수
+  burstQueue: number; // 남은 연속 화살 수
+  burstTimer: number;
+  burstIndex: number;
+  petTimers: Float32Array; // 종자 5종 타이머
+  walkTimer: number;
+  ringTimer: number;
+  revivesUsed: number;
+  shotSide: number; // 커브 화살 좌우 번갈아
   followTimer: number;
   petTimer: number;
   spawnShield: number; // 스폰 보호 (사격 시 해제)

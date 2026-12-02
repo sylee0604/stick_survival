@@ -9,6 +9,7 @@ import { PF_SPINNING, PF_VISUAL, PF_GROUNDSPIKE, PF_CROSSJET, PK_CRATE, PK_CRYST
 THREE.ColorManagement.enabled = false; // 색 변환 없이 그대로 (가볍고 단순)
 
 const PAPER = 0xf4f0e4;
+const PET_COLORS = [0x444444, 0x888888, 0xff6a1a, 0xd0306a, 0x2a6df5];
 const PAPER_OUT = 0xe2dccd;
 const BASE_VIEW_H = 21;
 
@@ -30,11 +31,11 @@ export class View {
   private readonly labelText: string[] = [];
 
   private readonly b = {
-    obOutline: new Batch(Geo.quad(), 64, 0.8),
-    obFill: new Batch(Geo.quad(), 64, 0.81),
+    obOutline: new Batch(Geo.quad(), 128, 0.8),
+    obFill: new Batch(Geo.quad(), 128, 0.81),
     hazard: new Batch(Geo.spikeCluster(), 800, 1.0),
-    crystalOutline: new Batch(Geo.diamond(), 600, 1.1),
-    crystal: new Batch(Geo.diamond(), 600, 1.11),
+    crystalOutline: new Batch(Geo.diamond(), 1000, 1.1),
+    crystal: new Batch(Geo.diamond(), 1000, 1.11),
     orb: new Batch(Geo.circle(), 1200, 1.12),
     heart: new Batch(Geo.heart(), 400, 1.13),
     crateOutline: new Batch(Geo.quad(), 12, 1.14),
@@ -136,7 +137,7 @@ export class View {
 
   render(g: Game, dt: number, obstaclesVersion: number): void {
     const p0 = g.player;
-    if (p0) this.targetViewH = BASE_VIEW_H * Math.min(1.9, Math.sqrt(Math.max(1, p0.stats.rangeMul))); // 시야는 최대 1.9배 (너무 넓으면 성능·가독성 저하)
+    if (p0) this.targetViewH = BASE_VIEW_H * Math.min(2.4, Math.sqrt(Math.max(1, p0.stats.rangeMul))); // 시야는 최대 2.4배 (너무 넓으면 캐릭터가 너무 작아짐)
     this.viewH += (this.targetViewH - this.viewH) * (1 - Math.exp(-dt * 3));
     this.resize();
     if (this.obstaclesBuilt !== obstaclesVersion) { this.buildObstacles(g); this.obstaclesBuilt = obstaclesVersion; }
@@ -237,11 +238,14 @@ export class View {
         const a = g.time * 3.6 + (k / n) * Math.PI * 2;
         shape.star.push(f.x + Math.cos(a) * 1.8, f.y + Math.sin(a) * 1.8, g.time * 14, 0.55, 0.55, 0x333333);
       }
-      // 폭탄 종자
-      if (f.stats.bombPet > 0) {
-        const [px, py] = g.petPos(f);
-        body.push(px, py, 0, 0.26, 0.26, INK);
-        ring.push(px, py, 0, 0.34, 0.34, f.accent);
+      // 종자: 작은 졸라맨 머리 + 종류별 색 테두리 (폭탄·표창·불공·추적·조준)
+      if (f.isPlayer || f.elite) {
+        const pets = g.petList(f);
+        for (let k = 0; k < pets.length; k++) {
+          const [px, py] = g.petPos(f, k);
+          body.push(px, py, 0, 0.26, 0.26, INK);
+          ring.push(px, py, 0, 0.36, 0.36, PET_COLORS[pets[k]]);
+        }
       }
       // 체력 바
       const bw = f.elite ? 2.2 : 1.4;
