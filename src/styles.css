@@ -51,14 +51,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e2dccd; col
 #toast { position: absolute; top: 100px; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: 700; opacity: 0; transition: opacity 0.25s; text-shadow: 0 0 4px var(--paper), 0 0 4px var(--paper); }
 #toast.show { opacity: 1; }
 
-#loadout { position: absolute; left: 14px; bottom: 14px; max-width: 460px; }
+#loadout { position: absolute; left: 14px; bottom: 14px; max-width: 620px; }
 #hp-row { display: flex; align-items: center; gap: 8px; font-size: 18px; }
 #hp-bar { width: 220px; height: 18px; border: 2.5px solid var(--ink); border-radius: 9px; background: var(--paper2); overflow: hidden; box-shadow: 2px 3px 0 var(--ink); }
 #hp-fill { height: 100%; width: 100%; background: var(--green); }
 #hp-fill.low { background: var(--red); }
 #weapon-name { font-size: 26px; font-weight: 700; margin: 6px 0 4px; }
 #skill-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.skill-chip { font-size: 15px; background: var(--paper2); border: 2px solid var(--ink); border-radius: 7px; padding: 0 6px; }
+.skill-chip { font-size: 13px; line-height: 1.25; background: rgba(255, 250, 240, 0.85); border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 4px; }
+#skill-chips { gap: 3px; }
 #minimap { position: absolute; right: 14px; bottom: 34px; width: 150px; height: 150px; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--paper); box-shadow: 2px 3px 0 var(--ink); }
 #hint { position: absolute; right: 14px; bottom: 8px; font-size: 14px; color: #666; }
 

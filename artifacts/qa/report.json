@@ -4,7 +4,7 @@
     "maxHp": 120,
     "xpNext": 29
   },
-  "moveDx": 3.49,
+  "moveDx": 3.56,
   "shots": 2,
   "spawn": {
     "time": 22,
@@ -46,56 +46,56 @@
       },
       {
         "t": 30,
-        "enemies": 3,
-        "kills": 18,
-        "proj": 6,
-        "parts": 6
+        "enemies": 5,
+        "kills": 22,
+        "proj": 7,
+        "parts": 10
       },
       {
         "t": 60,
-        "enemies": 8,
-        "kills": 42,
-        "proj": 14,
-        "parts": 2
+        "enemies": 3,
+        "kills": 54,
+        "proj": 7,
+        "parts": 42
       },
       {
         "t": 90,
-        "enemies": 2,
-        "kills": 80,
-        "proj": 31,
-        "parts": 65
+        "enemies": 4,
+        "kills": 91,
+        "proj": 19,
+        "parts": 60
       },
       {
         "t": 120,
-        "enemies": 4,
-        "kills": 123,
-        "proj": 33,
-        "parts": 185
+        "enemies": 5,
+        "kills": 137,
+        "proj": 42,
+        "parts": 113
       },
       {
         "t": 150,
-        "enemies": 14,
-        "kills": 189,
-        "proj": 41,
-        "parts": 80
+        "enemies": 4,
+        "kills": 205,
+        "proj": 52,
+        "parts": 37
       }
     ],
     "final": {
-      "enemies": 16,
-      "kills": 282,
-      "hearts": 282,
-      "spawned": 298,
+      "enemies": 7,
+      "kills": 273,
+      "hearts": 273,
+      "spawned": 280,
       "spawnedOnScreen": 0,
-      "level": 34
+      "level": 31
     },
-    "worstStepMs": 8.1
+    "worstStepMs": 13.7
   },
   "stress": {
-    "enemies": 16,
-    "particles": 3303,
-    "projectiles": 61,
-    "drawCalls": 26,
-    "cpuMs": 1.88
+    "enemies": 7,
+    "particles": 3218,
+    "projectiles": 51,
+    "drawCalls": 25,
+    "cpuMs": 1.09
   },
   "deathState": "dead",
   "afterRetry": {

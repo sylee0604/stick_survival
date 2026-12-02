@@ -136,7 +136,7 @@ export class View {
 
   render(g: Game, dt: number, obstaclesVersion: number): void {
     const p0 = g.player;
-    if (p0) this.targetViewH = BASE_VIEW_H * Math.sqrt(Math.max(1, p0.stats.rangeMul));
+    if (p0) this.targetViewH = BASE_VIEW_H * Math.min(1.9, Math.sqrt(Math.max(1, p0.stats.rangeMul))); // 시야는 최대 1.9배 (너무 넓으면 성능·가독성 저하)
     this.viewH += (this.targetViewH - this.viewH) * (1 - Math.exp(-dt * 3));
     this.resize();
     if (this.obstaclesBuilt !== obstaclesVersion) { this.buildObstacles(g); this.obstaclesBuilt = obstaclesVersion; }

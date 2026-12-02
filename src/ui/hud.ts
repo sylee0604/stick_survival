@@ -73,7 +73,7 @@ export class Hud {
     this.set(this.alive, 'alive', `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`);
     this.set(this.level, 'level', String(p.level));
     this.set(this.kills, 'kills', String(p.kills));
-    this.xpFill.style.width = `${p.level >= 40 ? 100 : (p.xp / p.xpNext) * 100}%`;
+    this.xpFill.style.width = `${(p.xp / p.xpNext) * 100}%`;
     const hpk = Math.max(0, p.hp / p.maxHp);
     this.hpFill.style.width = `${hpk * 100}%`;
     this.hpFill.classList.toggle('low', hpk < 0.3);
@@ -160,7 +160,7 @@ export function renderCards(g: Game, choices: SkillDef[], onPick: (i: number) =>
     const b = document.createElement('button');
     b.className = 'card';
     const have = g.player.skills[s.id] ?? 0;
-    b.innerHTML = `<span class="key">[${i + 1}]</span><span class="tag">${s.tag}</span><span class="name">${s.name}</span><span class="desc">${s.desc}</span><span class="stack">보유 ${have}/${s.max}</span>`;
+    b.innerHTML = `<span class="key">[${i + 1}]</span><span class="tag">${s.tag}</span><span class="name">${s.name}</span><span class="desc">${s.desc}</span><span class="stack">${s.max === Infinity ? `보유 ${have}` : `보유 ${have}/${s.max}`}</span>`;
     b.addEventListener('click', () => onPick(i));
     cards.appendChild(b);
   });

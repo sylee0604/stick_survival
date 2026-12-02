@@ -5,7 +5,7 @@ import { MAX_FIGHTERS } from './types';
 
 export const BASE_HP = 120;
 export const BASE_SPEED = 6.2;
-export const MAX_LEVEL = 40;
+export const MAX_LEVEL = Infinity; // 레벨 상한 없음
 
 export function createFighter(idx: number, isPlayer: boolean, name: string, accent: number, weapon: number, bot: BotBrain | null): Fighter {
   return {
@@ -59,6 +59,7 @@ export function availableSkills(f: Fighter): SkillDef[] {
   if (f.skills.wave) ex.add('zigzag');
   if (f.skills.zigzag) ex.add('wave');
   if (f.maxHp <= 60) ex.add('exchange');
+  if (f.stats.critChance >= 1) ex.add('crit'); // 치명타 확률 100%면 더 안 나옴
   return SKILLS.filter((s) => !ex.has(s.id) && (f.skills[s.id] ?? 0) < s.max && (f.isPlayer || s.botWeight > 0));
 }
 

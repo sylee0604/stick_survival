@@ -353,7 +353,7 @@ export class Game {
           if (!e.alive || !Game.hostile(f.idx, e.idx) || f.satHit[e.idx] > 0) continue;
           const dx = e.x - sx, dy = e.y - sy;
           if (dx * dx + dy * dy < (e.radius + 0.35) ** 2) {
-            f.satHit[e.idx] = 0.45;
+            f.satHit[e.idx] = 0.45 / Math.sqrt(n); // 위성이 많을수록 같은 적을 더 자주 때림
             this.damage(e, 9 * f.stats.atkMul, f.idx, Math.atan2(dy, dx), false);
           }
         }
@@ -422,10 +422,12 @@ export class Game {
     const w = WEAPONS[f.weapon];
     const s = f.stats;
     const nFront = 1 + s.front;
-    const frontMul = nFront > 1 ? Math.pow(0.88, nFront - 1) : 1;
+    // 앞 화살이 늘수록 발당 피해·사거리 감소 (하지만 총 피해는 계속 증가하도록 완만하게, 사거리는 최소 60%)
+    const frontMul = 1 / (1 + 0.1 * (nFront - 1));
     const dmg = w.dmg * s.atkMul * dmgMul;
-    const range = w.range * s.rangeMul * rangeMul * (nFront > 1 ? Math.pow(0.95, nFront - 1) : 1);
-    const spread = w.kind === 'melee' ? 0.35 : 0.15;
+    const range = w.range * s.rangeMul * rangeMul * Math.max(0.6, Math.pow(0.97, nFront - 1));
+    // 부채꼴 폭은 최대 약 150도까지
+    const spread = Math.min(w.kind === 'melee' ? 0.35 : 0.15, 2.6 / Math.max(1, nFront - 1));
     for (let i = 0; i < nFront; i++) this.emitAttack(f, w, ang + (i - (nFront - 1) / 2) * spread, dmg * frontMul, range);
     for (let k = 0; k < s.side; k++) {
       const off = (k - (s.side - 1) / 2) * 0.16;
@@ -435,7 +437,7 @@ export class Game {
     for (let k = 0; k < s.back; k++) this.emitAttack(f, w, ang + Math.PI + (k - (s.back - 1) / 2) * 0.16, dmg, range);
 
     if (!isFollow) {
-      f.cooldown = w.cooldown * s.fireRateMul;
+      f.cooldown = Math.max(0.06, w.cooldown * s.fireRateMul); // 공속 하한 0.06초
       f.followQueue = s.followUp;
       f.followTimer = 0.12;
       f.spawnShield = 0;
@@ -651,12 +653,12 @@ export class Game {
     if (!e.alive || e.spawnShield > 0) return;
     const a = attacker >= 0 ? this.fighters[attacker] : null;
     let crit = false;
-    if (canCrit && a && a.stats.critChance > 0 && this.rng() < a.stats.critChance) {
+    if (canCrit && a && a.stats.critChance > 0 && this.rng() < Math.min(1, a.stats.critChance)) {
       amount *= 2;
       crit = true;
     }
     amount *= e.stats.dmgTakenMul;
-    if (e.stats.shieldStill > 0 && e.stillTime > 0.25) amount *= e.stats.shieldStill >= 2 ? 0.3 : 0.45;
+    if (e.stats.shieldStill > 0 && e.stillTime > 0.25) amount *= Math.max(0.1, 0.45 * Math.pow(0.75, e.stats.shieldStill - 1)); // 겹칠수록 감소, 최소 10%
     e.hp -= amount;
     e.hitFlash = 0.1;
     if (attacker >= 0) { e.lastAttacker = attacker; e.lastHurt = this.time; }
