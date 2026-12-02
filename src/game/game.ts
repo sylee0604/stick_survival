@@ -3,7 +3,7 @@ import { SKILL_INDEX, type SkillDef, type Stats } from '../data/skills';
 import { createSeededRandom } from '../core/rng';
 import type { Input } from '../core/input';
 import type { Audio } from '../core/audio';
-import { BASE_SPEED, MAX_LEVEL, createFighter, learnSkill, recomputeStats, rollChoices, xpFor } from './fighter';
+import { BASE_SPEED, MAX_LEVEL, createFighter, learnSkill, recomputeStats, rollChoices, setWeapon, xpFor } from './fighter';
 import { PATH_SKILLS } from '../data/skills';
 import {
   Hazards, Particles, Pickups, Projectiles, markHit, wasHit, PF_SCURVE, PF_CURVE, PF_ORBIT,
@@ -728,7 +728,7 @@ export class Game {
       }
       if (flags & PF_SPIKETRAIL) {
         p.trail[i] += dt;
-        if (p.trail[i] > 0.16) {
+        if (p.trail[i] > 0.32) { // 가시 흔적: 0.32초마다 1개 (예전 0.16초의 절반 개수)
           p.trail[i] = 0;
           this.haz.spawn(x, y, 3.5, 7 * owner.stats.atkMul * owner.stats.spikes, ownerIdx, this.rng() * 6);
         }
@@ -829,7 +829,6 @@ export class Game {
       crit = true;
     }
     amount *= e.stats.dmgTakenMul;
-    if (e.stats.shieldStill > 0 && e.stillTime > 0.25) amount *= Math.max(0.1, 0.45 * Math.pow(0.75, e.stats.shieldStill - 1)); // 겹칠수록 감소, 최소 10%
     e.hp -= amount;
     e.hitFlash = 0.1;
     if (attacker >= 0) { e.lastAttacker = attacker; e.lastHurt = this.time; }
@@ -935,7 +934,10 @@ export class Game {
     if (this.state !== 'levelup') return;
     const s = this.levelChoices[index];
     if (!s) return;
-    learnSkill(this.player, s.id);
+    if (s.id.startsWith('weapon:')) {
+      setWeapon(this.player, WEAPON_INDEX[s.id.slice(7)]);
+      this.ev.onToast(`무기 교체: ${WEAPONS[this.player.weapon].name}`);
+    } else learnSkill(this.player, s.id);
     this.player.pendingLevels--;
     this.audio.play('click');
     this.levelChoices = [];

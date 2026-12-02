@@ -231,7 +231,6 @@ export class View {
       body.push(f.x, f.y, 0, r, r, flash ? 0xe8202a : f.boss ? BOSS_BODY : INK);
       ring.push(f.x, f.y, 0, r + 0.13, r + 0.13, f.accent);
       if (f.spawnShield > 0 && ((g.time * 6) | 0) % 2 === 0) ring.push(f.x, f.y, 0, 1.3, 1.3, 0x9fb7d9);
-      if (f.stats.shieldStill > 0 && f.stillTime > 0.25) ring.push(f.x, f.y, 0, 1.05, 1.05, 0x38b6ff);
       // 위성
       const n = f.stats.satellites;
       for (let k = 0; k < n; k++) {

@@ -158,9 +158,9 @@ export function renderCards(g: Game, choices: SkillDef[], onPick: (i: number) =>
   cards.innerHTML = '';
   choices.forEach((s, i) => {
     const b = document.createElement('button');
-    b.className = 'card';
+    b.className = 'card' + (s.tag === '무기' ? ' weapon-card' : s.tag === '궤적' ? ' path-card' : '');
     const have = g.player.skills[s.id] ?? 0;
-    b.innerHTML = `<span class="key">[${i + 1}]</span><span class="tag">${s.tag}</span><span class="name">${s.name}</span><span class="desc">${s.desc}</span><span class="stack">${s.max === Infinity ? `보유 ${have}` : `보유 ${have}/${s.max}`}</span>`;
+    b.innerHTML = `<span class="key">[${i + 1}]</span><span class="tag">${s.tag}</span><span class="name">${s.name}</span><span class="desc">${s.desc}</span><span class="stack">${s.tag === '무기' ? `현재 무기: ${WEAPONS[g.player.weapon].name}` : s.max === Infinity ? `보유 ${have}` : `보유 ${have}/${s.max}`}</span>`;
     b.addEventListener('click', () => onPick(i));
     cards.appendChild(b);
   });

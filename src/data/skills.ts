@@ -40,7 +40,6 @@ export interface Stats {
   spikes: number; // 가시 흔적 (투사체가 지나간 자리)
   walkSpikes: number; // 수행 가시 (내가 걸은 자리)
   ringSpikes: number; // 둘레 가시
-  shieldStill: number;
 }
 
 export function baseStats(): Stats {
@@ -50,11 +49,11 @@ export function baseStats(): Stats {
     front: 0, side: 0, back: 0, pierce: 0, wallPass: false, homing: false, path: 0,
     followUp: 0, burst: 0, sizeMul: 1, blast: 0, rage: 0, magnet: 1, revive: 0, trapTakenMul: 1, reflect: 0,
     satellites: 0, bombPet: 0, shurikenPet: 0, firePet: 0, homingPet: 0, aimPet: 0,
-    spikes: 0, walkSpikes: 0, ringSpikes: 0, shieldStill: 0,
+    spikes: 0, walkSpikes: 0, ringSpikes: 0,
   };
 }
 
-export type SkillTag = '공격 속성' | '궤적' | '덫' | '위성' | '종자' | '방어' | '능력치' | '특수';
+export type SkillTag = '공격 속성' | '궤적' | '덫' | '위성' | '종자' | '방어' | '능력치' | '특수' | '무기';
 
 export interface SkillDef {
   id: string;
@@ -77,7 +76,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'back', name: '뒤 화살 +1', tag: '공격 속성', desc: '뒤로 나가는 무기 +1', max: INF, botWeight: 1, apply: (s) => { s.back += 1; } },
   { id: 'burst', name: '연속 화살 +1', tag: '공격 속성', desc: '한 번 쏠 때 화살이 연달아 한 번 더 나간다 (겹칠수록 사거리·피해 조금 감소)', max: INF, botWeight: 2, apply: (s) => { s.burst += 1; } },
   { id: 'followup', name: '후속 공격', tag: '공격 속성', desc: '공격 직후 약한 추가 공격 1회', max: INF, botWeight: 2, apply: (s) => { s.followUp += 1; } },
-  { id: 'size', name: '화살 크기 증가', tag: '공격 속성', desc: '투사체 크기와 맞는 범위 +25% (근접은 베기 범위)', max: INF, botWeight: 2, apply: (s) => { s.sizeMul *= 1.25; } },
+  { id: 'size', name: '화살 크기 증가', tag: '공격 속성', desc: '투사체 크기와 맞는 범위 +33% (근접은 베기 범위)', max: INF, botWeight: 2, apply: (s) => { s.sizeMul *= 1.33; } },
   { id: 'pierce', name: '관통', tag: '공격 속성', desc: '적을 1명 더 관통', max: INF, botWeight: 2, apply: (s) => { s.pierce += 1; } },
   { id: 'blast', name: '폭격', tag: '공격 속성', desc: '투사체가 맞으면 작은 폭발 (겹칠수록 범위·피해 증가)', max: INF, botWeight: 1, apply: (s) => { s.blast += 1; } },
   { id: 'crit', name: '치명타', tag: '공격 속성', desc: '20% 확률로 2배 피해 (100%를 넘으면 넘은 만큼 치명타 피해 증가)', max: INF, botWeight: 2, apply: (s) => { s.critChance += 0.2; } },
@@ -101,8 +100,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'homingpet', name: '추적 화살 종자', tag: '종자', desc: '일정 시간마다 추적 화살을 날린다 (잘 맞음)', max: INF, botWeight: 1, apply: (s) => { s.homingPet += 1; } },
   { id: 'aimpet', name: '조준 종자', tag: '종자', desc: '내가 조준하는 방향으로 화살을 같이 쏜다', max: INF, botWeight: 1, apply: (s) => { s.aimPet += 1; } },
   // ── 방어
-  { id: 'shield', name: '정지 실드', tag: '방어', desc: '멈춰 있는 동안 받는 피해 크게 감소', max: INF, botWeight: 1, apply: (s) => { s.shieldStill += 1; } },
-  { id: 'shoes', name: '스파이크 슈즈', tag: '방어', desc: '가시·장판(덫) 피해 -40%', max: INF, botWeight: 1, apply: (s) => { s.trapTakenMul *= 0.6; } },
+  { id: 'shoes', name: '스파이크 슈즈', tag: '방어', desc: '가시·장판(덫) 피해 -40%, 이동속도 +5%', max: INF, botWeight: 1, apply: (s) => { s.trapTakenMul *= 0.6; s.moveMul *= 1.05; } },
   { id: 'reflect', name: '반사 피해', tag: '방어', desc: '맞으면 때린 적에게 받은 피해의 50%를 돌려준다', max: INF, botWeight: 1, apply: (s) => { s.reflect += 0.5; } },
   { id: 'revive', name: '부활', tag: '방어', desc: '죽으면 체력 50%로 1번 되살아난다', max: INF, botWeight: 1, apply: (s) => { s.revive += 1; } },
   // ── 능력치

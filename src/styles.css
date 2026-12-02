@@ -105,6 +105,8 @@ kbd { font-family: inherit; font-size: 15px; border: 1.5px solid currentColor; b
   box-shadow: 3px 4px 0 var(--ink); transition: transform 0.08s;
 }
 .card:hover { transform: translateY(-4px); background: #fff3c4; }
+.card.weapon-card { background: #e3efff; border-color: #2a6df5; }
+.card.path-card { background: #f3e6ff; border-color: #8e1fc9; }
 .card .key { font-size: 15px; color: #666; }
 .card .tag { font-size: 14px; align-self: flex-start; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 6px; }
 .card .name { font-size: 27px; font-weight: 700; line-height: 1.05; }

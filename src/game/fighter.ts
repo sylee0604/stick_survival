@@ -63,24 +63,47 @@ export function availableSkills(f: Fighter): SkillDef[] {
   return SKILLS.filter((s) => !ex.has(s.id) && (f.skills[s.id] ?? 0) < s.max && (f.isPlayer || s.botWeight > 0));
 }
 
-/** 레벨업 카드 3장: 1장은 투사체 특성(공격 속성·궤적), 1장은 덫·위성·종자·방어·특수, 1장은 아무거나 */
+export const WEAPON_CARD_EVERY = 5; // 5번째 레벨업마다 무기 교체 카드
+export const PATH_CARD_EVERY = 10; // 10번째 레벨업마다 궤적(투사체 형태) 카드
+
+/** 무기 교체 카드 (id: 'weapon:<무기 id>') */
+export function weaponCard(wi: number): SkillDef {
+  const w = WEAPONS[wi];
+  return { id: 'weapon:' + w.id, name: `무기 교체: ${w.name}`, tag: '무기', desc: `${w.desc} (모은 스킬은 그대로 유지)`, max: 1, botWeight: 0, apply: () => {} };
+}
+
+/**
+ * 레벨업 카드 3장 (플레이어):
+ * - 기본: 투사체 특성(공격 속성) 1장 + 능력치 1장 + 덫·위성·종자·방어·특수 1장
+ * - 5번째 레벨업마다: 마지막 칸이 무기 교체 카드
+ * - 10번째 레벨업마다: 첫 칸이 궤적 카드 (그 외에는 궤적 카드가 나오지 않음)
+ */
 export function rollChoices(f: Fighter, rng: () => number, n = 3): SkillDef[] {
   const all = availableSkills(f);
   if (!f.isPlayer || n !== 3) return rollFrom(f, all, rng, n);
+  const lv = f.level - f.pendingLevels + 1; // 이번 카드가 해당하는 레벨
+  const pathTurn = lv % PATH_CARD_EVERY === 0;
+  const weaponTurn = lv % WEAPON_CARD_EVERY === 0;
+  const pool = pathTurn ? all : all.filter((s) => s.tag !== '궤적');
   const out: SkillDef[] = [];
-  const take = (pool: SkillDef[]) => {
-    const left = pool.filter((s) => !out.includes(s));
+  const take = (src: SkillDef[]) => {
+    const left = src.filter((s) => !out.includes(s));
     const c = rollFrom(f, left, rng, 1)[0];
     if (c) out.push(c);
   };
-  take(all.filter((s) => s.tag === '공격 속성' || s.tag === '궤적'));
-  take(all.filter((s) => ['덫', '위성', '종자', '방어', '특수'].includes(s.tag)));
+  const paths = pool.filter((s) => s.tag === '궤적');
+  if (pathTurn && paths.length) take(paths);
+  else take(pool.filter((s) => s.tag === '공격 속성'));
+  take(pool.filter((s) => s.tag === '능력치'));
+  if (weaponTurn) {
+    const others = WEAPONS.map((_, i) => i).filter((i) => i !== f.weapon);
+    out.push(weaponCard(others[Math.floor(rng() * others.length)]));
+  } else take(pool.filter((s) => ['덫', '위성', '종자', '방어', '특수'].includes(s.tag)));
   while (out.length < 3) {
     const before = out.length;
-    take(all);
+    take(pool);
     if (out.length === before) break;
   }
-  // 섞어서 순서 무작위
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 }
@@ -90,9 +113,8 @@ function rollFrom(f: Fighter, src: SkillDef[], rng: () => number, n: number): Sk
   const out: SkillDef[] = [];
   while (out.length < n && pool.length > 0) {
     let pick = 0;
-    // 플레이어: 궤적이 아직 없으면 궤적 카드 3배, 있으면 1.5배 (다른 궤적으로 바꿔볼 수 있게) / 사거리 2배
-    const hasPath = f.stats.path > 0;
-    const weight = (s: SkillDef) => (f.isPlayer ? (s.tag === '궤적' ? (hasPath ? 1.5 : 3) : s.id === 'range' ? 2 : 1) : Math.max(1, s.botWeight));
+    // 플레이어: 사거리·이동속도·경험치 2배
+    const weight = (s: SkillDef) => (f.isPlayer ? (['range', 'speed', 'xp'].includes(s.id) ? 2 : 1) : Math.max(1, s.botWeight));
     let total = 0;
     for (const s of pool) total += weight(s);
     let r = rng() * total;
