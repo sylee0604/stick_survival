@@ -18,6 +18,7 @@ export interface Fighter {
   idx: number;
   isPlayer: boolean;
   elite: boolean;
+  boss: boolean; // 5번째 정예마다: 체력 10배, 보라색
   name: string;
   accent: number;
   x: number;

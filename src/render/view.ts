@@ -3,7 +3,7 @@ import { Batch } from './batch';
 import { Geo } from './shapes';
 import { WEAPONS, type ShapeId } from '../data/weapons';
 import { ARENA_R } from '../game/world';
-import { INK, type Game } from '../game/game';
+import { BOSS_ACCENT, BOSS_BODY, INK, type Game } from '../game/game';
 import { PF_SPINNING, PF_VISUAL, PF_GROUNDSPIKE, PF_CROSSJET, PK_CRATE, PK_CRYSTAL, PK_HEART, PK_ORB } from '../game/pools';
 
 THREE.ColorManagement.enabled = false; // 색 변환 없이 그대로 (가볍고 단순)
@@ -228,7 +228,7 @@ export class View {
         }
       }
       const flash = f.hitFlash > 0;
-      body.push(f.x, f.y, 0, r, r, flash ? 0xe8202a : INK);
+      body.push(f.x, f.y, 0, r, r, flash ? 0xe8202a : f.boss ? BOSS_BODY : INK);
       ring.push(f.x, f.y, 0, r + 0.13, r + 0.13, f.accent);
       if (f.spawnShield > 0 && ((g.time * 6) | 0) % 2 === 0) ring.push(f.x, f.y, 0, 1.3, 1.3, 0x9fb7d9);
       if (f.stats.shieldStill > 0 && f.stillTime > 0.25) ring.push(f.x, f.y, 0, 1.05, 1.05, 0x38b6ff);
@@ -248,11 +248,11 @@ export class View {
         }
       }
       // 체력 바
-      const bw = f.elite ? 2.2 : 1.4;
+      const bw = f.boss ? 3.0 : f.elite ? 2.2 : 1.4;
       const bx = f.x - bw / 2, by = f.y - r - 0.42;
       hpBg.push(bx - 0.05, by, 0, bw + 0.1, 0.22, INK);
       const k = Math.max(0, f.hp / f.maxHp);
-      hpFg.push(bx, by, 0, bw * k, 0.12, f.isPlayer ? (k < 0.3 ? 0xe8202a : 0x2fae5f) : f.elite ? 0xf0a020 : 0xe8483b);
+      hpFg.push(bx, by, 0, bw * k, 0.12, f.isPlayer ? (k < 0.3 ? 0xe8202a : 0x2fae5f) : f.boss ? BOSS_ACCENT : f.elite ? 0xf0a020 : 0xe8483b);
       // 조준 점선 (플레이어)
       if (f.isPlayer) {
         const ac = Math.cos(f.aim), as = Math.sin(f.aim);
@@ -321,7 +321,7 @@ export class View {
       if (sx < -80 || sx > this.width + 80 || sy < -40 || sy > this.height + 40) { el.style.display = 'none'; continue; }
       el.style.display = '';
       const txt = f.isPlayer ? `Lv${f.level} 나` : f.name;
-      if (this.labelText[i] !== txt) { el.textContent = txt; this.labelText[i] = txt; el.classList.toggle('me', f.isPlayer); el.classList.toggle('elite', f.elite); }
+      if (this.labelText[i] !== txt) { el.textContent = txt; this.labelText[i] = txt; el.classList.toggle('me', f.isPlayer); el.classList.toggle('elite', f.elite && !f.boss); el.classList.toggle('boss', f.boss); }
       el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
     }
   }

@@ -29,6 +29,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e2dccd; col
 }
 .name-tag.me { color: var(--blue); }
 .name-tag.elite { color: #b86e00; font-size: 16px; }
+.name-tag.boss { color: #8e1fc9; font-size: 18px; }
 
 #hud { position: absolute; inset: 0; pointer-events: none; }
 .chip {

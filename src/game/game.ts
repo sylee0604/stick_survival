@@ -35,6 +35,9 @@ const ENEMY_NAMES = ['지우개', '볼펜', '샤프심', '형광펜', '연필깎
 const ENEMY_ACCENTS = [0xe8483b, 0xd6336c, 0xff7043, 0x9b51e0, 0x795548, 0x607d8b];
 const PLAYER_ACCENT = 0x2a6df5;
 const ELITE_ACCENT = 0xf0a020;
+export const BOSS_ACCENT = 0xc040ff;
+export const BOSS_BODY = 0x3d0a5c;
+export const BOSS_EVERY = 5; // 정예 5번째마다 보스
 const ENEMY_SHOT = 0x8a1f1f; // 적 투사체 색 (내 것과 구분)
 
 /** 시간에 따라 적이 쓰는 무기가 늘어남 */
@@ -73,6 +76,7 @@ export class Game {
   private boxTimer = 35;
   private spawnTimer = 1;
   private eliteTimer = ELITE_EVERY;
+  eliteCount = 0;
   private endTimer = -1;
   /** 마우스 월드 좌표 / 카메라 위치·시야 절반 크기 (main이 매 프레임 채움) */
   mouseWX = 0;
@@ -100,6 +104,11 @@ export class Game {
     return 1 + Math.floor(this.time / 30);
   }
 
+  /** 다음 정예가 보스인가 */
+  nextIsBoss(): boolean {
+    return (this.eliteCount + 1) % BOSS_EVERY === 0;
+  }
+
   eliteIn(): number {
     return Math.max(0, this.eliteTimer);
   }
@@ -121,6 +130,7 @@ export class Game {
     this.boxTimer = 35;
     this.spawnTimer = 1.5;
     this.eliteTimer = ELITE_EVERY;
+    this.eliteCount = 0;
     this.endTimer = -1;
     this.shake = 0;
     this.stats = { shots: 0, spawned: 0, spawnedOnScreen: 0, hearts: 0, kills: 0, infights: 0 };
@@ -186,7 +196,7 @@ export class Game {
     return null;
   }
 
-  private spawnEnemy(x: number, y: number, elite: boolean): boolean {
+  private spawnEnemy(x: number, y: number, elite: boolean, boss = false): boolean {
     let slot = -1;
     for (let i = 1; i < MAX_FIGHTERS; i++) if (!this.fighters[i].alive) { slot = i; break; }
     if (slot < 0) return false;
@@ -194,8 +204,8 @@ export class Game {
     const pool: string[] = [];
     for (const [at, ids] of WEAPON_UNLOCKS) if (t >= at || elite) pool.push(...ids);
     const weapon = WEAPON_INDEX[pool[Math.floor(this.rng() * pool.length)]];
-    const name = elite ? '정예 ' + ENEMY_NAMES[Math.floor(this.rng() * ENEMY_NAMES.length)] : '';
-    const accent = elite ? ELITE_ACCENT : ENEMY_ACCENTS[Math.floor(this.rng() * ENEMY_ACCENTS.length)];
+    const name = elite ? (boss ? '보스 ' : '정예 ') + ENEMY_NAMES[Math.floor(this.rng() * ENEMY_NAMES.length)] : '';
+    const accent = boss ? BOSS_ACCENT : elite ? ELITE_ACCENT : ENEMY_ACCENTS[Math.floor(this.rng() * ENEMY_ACCENTS.length)];
     const e = createFighter(slot, false, name, accent, weapon, makeBrain(this.rng));
     e.elite = elite;
     e.x = x; e.y = y;
@@ -223,6 +233,7 @@ export class Game {
         got.push(c.name.replace(' +1', ''));
       }
       e.maxHp = e.hp = e.maxHp + Math.max(0, s.maxHpBonus) * 3;
+      if (boss) { e.boss = true; e.maxHp = e.hp = e.maxHp * 10; } // 보스: 정예 체력의 10배 (크기는 그대로)
       e.name = `${name} ★${got.length}`;
       this.lastEliteSkills = got;
     }
@@ -252,13 +263,15 @@ export class Game {
     this.eliteTimer -= dt;
     if (this.eliteTimer <= 0) {
       const pt = this.offscreenPoint();
-      if (pt && this.spawnEnemy(pt[0], pt[1], true)) {
+      const boss = this.nextIsBoss();
+      if (pt && this.spawnEnemy(pt[0], pt[1], true, boss)) {
         this.eliteTimer = ELITE_EVERY;
+        this.eliteCount++;
         const g = this.lastEliteSkills;
         const counts: Record<string, number> = {};
         for (const n of g) counts[n] = (counts[n] ?? 0) + 1;
         const list = Object.entries(counts).slice(0, 4).map(([n, c]) => (c > 1 ? `${n}×${c}` : n)).join(', ');
-        this.ev.onToast(`정예 등장! 스킬 ${g.length}개 (${list}${Object.keys(counts).length > 4 ? ' …' : ''})`);
+        this.ev.onToast(`${boss ? '보스 등장! 체력 10배' : '정예 등장!'} 스킬 ${g.length}개 (${list}${Object.keys(counts).length > 4 ? ' …' : ''})`);
         this.audio.play('zone');
       }
     }
@@ -843,7 +856,7 @@ export class Game {
     }
     // 적 처치: 경험치 구슬 + 하트(항상 1개). 내가 잡으면 경험치 즉시 추가
     const t = this.time;
-    const orbs = e.elite ? 14 : 3;
+    const orbs = e.boss ? 40 : e.elite ? 14 : 3;
     const value = (4 + t / 30) * (e.elite ? 2 : 1);
     for (let i = 0; i < orbs; i++) {
       const a = this.rng() * Math.PI * 2;
@@ -851,11 +864,12 @@ export class Game {
       this.picks.spawn(e.x, e.y, PK_ORB, value, Math.cos(a) * sp, Math.sin(a) * sp);
     }
     const ha = this.rng() * Math.PI * 2;
-    if (this.picks.spawn(e.x, e.y, PK_HEART, e.elite ? 40 : 10, Math.cos(ha) * 2.5, Math.sin(ha) * 2.5) >= 0) this.stats.hearts++;
+    if (this.picks.spawn(e.x, e.y, PK_HEART, e.boss ? 120 : e.elite ? 40 : 10, Math.cos(ha) * 2.5, Math.sin(ha) * 2.5) >= 0) this.stats.hearts++;
     const killer = attacker >= 0 ? this.fighters[attacker] : null;
-    if (attacker === 0) this.addXp(this.player, (12 + t / 12) * (e.elite ? 5 : 1)); // 처치 경험치
+    if (attacker === 0) this.addXp(this.player, (12 + t / 12) * (e.boss ? 25 : e.elite ? 5 : 1)); // 처치 경험치
     if (e.elite) {
-      this.picks.spawn(e.x, e.y, PK_CRATE, 0); // 정예는 레벨업 상자를 떨굼
+      this.picks.spawn(e.x, e.y, PK_CRATE, 0); // 정예는 레벨업 상자를 떨굼 (보스는 3개)
+      if (e.boss) { this.picks.spawn(e.x + 1.4, e.y, PK_CRATE, 0); this.picks.spawn(e.x - 1.4, e.y, PK_CRATE, 0); }
       this.ev.onFeed({ killer: killer ? (killer.isPlayer ? '나' : killer.name || '졸라맨') : '?', victim: e.name, weapon: killer ? WEAPONS[killer.weapon].name : '', mine: attacker === 0 });
     }
     if (attacker === 0) {

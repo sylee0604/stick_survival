@@ -9,7 +9,7 @@ export const MAX_LEVEL = Infinity; // 레벨 상한 없음
 
 export function createFighter(idx: number, isPlayer: boolean, name: string, accent: number, weapon: number, bot: BotBrain | null): Fighter {
   return {
-    idx, isPlayer, elite: false, name, accent,
+    idx, isPlayer, elite: false, boss: false, name, accent,
     x: 0, y: 0, vx: 0, vy: 0, radius: 0.6,
     hp: BASE_HP, maxHp: BASE_HP, alive: true,
     facing: 0, aim: 0, weapon, cooldown: 0.5,

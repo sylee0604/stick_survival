@@ -81,7 +81,7 @@ export class Hud {
     this.set(this.weaponName, 'wn', WEAPONS[p.weapon].name);
 
     const eIn = Math.ceil(g.eliteIn());
-    const label = `위협 ${g.threat()}단계 · 적 ${g.enemyCount()} · 정예까지 ${eIn}초`;
+    const label = `위협 ${g.threat()}단계 · 적 ${g.enemyCount()} · ${g.nextIsBoss() ? '보스' : '정예'}까지 ${eIn}초`;
     if (this.last.zone !== label) { this.zoneChip.innerHTML = label.replace(/(\d+)/g, '<b>$1</b>'); this.last.zone = label; }
     this.zoneChip.classList.toggle('danger', eIn <= 5);
     void this.zoneTime;
@@ -117,8 +117,8 @@ export class Hud {
     for (let i = 1; i < g.fighters.length; i++) {
       const e = g.fighters[i];
       if (!e.alive) continue;
-      c.fillStyle = e.elite ? '#f0a020' : '#e8483b';
-      const r = e.elite ? 3.5 : 2;
+      c.fillStyle = e.boss ? '#c040ff' : e.elite ? '#f0a020' : '#e8483b';
+      const r = e.boss ? 5 : e.elite ? 3.5 : 2;
       c.fillRect(tx(e.x) - r, ty(e.y) - r, r * 2, r * 2);
     }
     const p = g.player;
