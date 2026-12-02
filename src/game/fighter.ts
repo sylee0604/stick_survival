@@ -44,7 +44,7 @@ export function recomputeStats(f: Fighter): void {
 
 const PATHS = ['wave', 'zigzag', 'scurve', 'curve', 'orbit'];
 const EXCLUDE: Record<string, string[]> = {
-  melee: [...PATHS, 'follower', 'spikes', 'pierce', 'sniper', 'wallpass', 'blast', 'burst'],
+  melee: [...PATHS, 'follower', 'spikes', 'pierce', 'sniper', 'wallpass', 'blast', 'burst'], // 근접: 투사체 스킬 제외 (저격 포함)
   laser: [...PATHS, 'follower', 'pierce', 'wallpass', 'spikes', 'blast'],
   groundspike: [...PATHS, 'follower', 'pierce', 'wallpass', 'spikes', 'blast'],
   boomerang: ['pierce'],
@@ -59,7 +59,7 @@ export function availableSkills(f: Fighter): SkillDef[] {
   if (w.wallPass) ex.add('wallpass');
   if (w.homing) ex.add('follower');
   // 궤적은 지금 가진 것만 제외 (다른 궤적은 교체용으로 계속 나옴)
-  if (!f.isPlayer) for (const id of ['spray', 'revive', 'xp', 'heart', 'magnet', 'exchange']) ex.add(id); // 정예에게 의미 없는 스킬
+  if (!f.isPlayer) for (const id of ['revive', 'xp', 'heart', 'magnet', 'exchange']) ex.add(id); // 정예에게 의미 없는 스킬
   if (f.maxHp <= 60) ex.add('exchange');
   if (f.stats.critChance >= 1) ex.add('crit'); // 치명타 확률 100%면 더 안 나옴
   return SKILLS.filter((s) => !ex.has(s.id) && (f.skills[s.id] ?? 0) < s.max && (f.isPlayer || s.botWeight > 0));

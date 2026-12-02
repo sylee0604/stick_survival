@@ -1,6 +1,6 @@
 // 스킬 목록: arrow.io 아이템(나무위키·팬위키에서 확인)을 참고해 재설계.
 // 확인된 것: 앞/양측/뒤 화살, 연속 화살, 후속 공격, 물결·지그재그, 회전 화살, 화살 크기 증가, 관통, 벽 뚫기,
-// 저격, 난사, 치명타, 분노(잔여 HP 반비례 공격력), 수행 가시(걸은 자리에 가시), 둘레 가시, 자석, 부활,
+// 저격, 치명타, 분노(잔여 HP 반비례 공격력), 수행 가시(걸은 자리에 가시), 둘레 가시, 자석, 부활,
 // 스파이크 슈즈(함정 피해 감소), 반사 피해, 종자(폭탄·표창·불공·추적 화살·조준 방향), 능력치류, 생명 교환.
 // 효과 설명이 확인되지 않은 것(둘레 가시, 폭격, 겁쟁이)은 이름에 맞춰 직접 설계.
 export interface Stats {
@@ -41,7 +41,6 @@ export interface Stats {
   walkSpikes: number; // 수행 가시 (내가 걸은 자리)
   ringSpikes: number; // 둘레 가시
   shieldStill: number;
-  spray: boolean;
 }
 
 export function baseStats(): Stats {
@@ -51,7 +50,7 @@ export function baseStats(): Stats {
     front: 0, side: 0, back: 0, pierce: 0, wallPass: false, homing: false, path: 0,
     followUp: 0, burst: 0, sizeMul: 1, blast: 0, rage: 0, magnet: 1, revive: 0, trapTakenMul: 1, reflect: 0,
     satellites: 0, bombPet: 0, shurikenPet: 0, firePet: 0, homingPet: 0, aimPet: 0,
-    spikes: 0, walkSpikes: 0, ringSpikes: 0, shieldStill: 0, spray: false,
+    spikes: 0, walkSpikes: 0, ringSpikes: 0, shieldStill: 0,
   };
 }
 
@@ -121,8 +120,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'rage', name: '분노', tag: '특수', desc: '체력이 적을수록 공격력 증가 (체력이 바닥이면 최대 +60%)', max: INF, botWeight: 1, apply: (s) => { s.rage += 1; } },
   { id: 'coward', name: '겁쟁이', tag: '특수', desc: '이동속도 +20%, 받는 피해 +10%', max: INF, botWeight: 1, apply: (s) => { s.moveMul *= 1.2; s.dmgTakenMul *= 1.1; } },
   { id: 'exchange', name: '생명 교환', tag: '특수', desc: '최대 체력 -20, 공격력 +30%', max: INF, botWeight: 1, apply: (s) => { s.maxHpBonus -= 20; s.atkMul *= 1.3; } },
-  { id: 'sniper', name: '저격', tag: '특수', desc: '이동속도 -15%, 투사체가 빠르고 멀리', max: 1, botWeight: 1, apply: (s) => { s.moveMul *= 0.85; s.projSpeedMul *= 1.4; s.rangeMul *= 1.35; } },
-  { id: 'spray', name: '난사', tag: '특수', desc: '공격·이동 -10%, 조준 없이 가까운 적에게 자동 연사', max: 1, botWeight: 0, apply: (s) => { s.atkMul *= 0.9; s.moveMul *= 0.9; s.spray = true; } },
+  { id: 'sniper', name: '저격', tag: '특수', desc: '이동속도 -8%, 투사체 속도 +30%·사거리 +20% (계속 겹칠 수 있음)', max: INF, botWeight: 1, apply: (s) => { s.moveMul *= 0.92; s.projSpeedMul *= 1.3; s.rangeMul *= 1.2; } },
 ];
 
 export const SKILL_INDEX: Record<string, SkillDef> = Object.fromEntries(SKILLS.map((s) => [s.id, s]));

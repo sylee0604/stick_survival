@@ -10,7 +10,7 @@ import {
   PF_CROSSJET, PF_GROUNDSPIKE, PF_HOMING, PF_PET, PF_RETURN, PF_SPIKETRAIL, PF_SPINNING, PF_VISUAL, PF_WALLPASS, PF_WAVE, PF_ZIGZAG,
   PK_CRATE, PK_CRYSTAL, PK_HEART, PK_ORB,
 } from './pools';
-import { ARENA_R, SpatialGrid, makeObstacles, pointInRects, pushOutCircle, type Rect } from './world';
+import { ARENA_R, SpatialGrid, makeObstacles, pointInRects, pushOutCircle, segmentBlocked, type Rect } from './world';
 import type { Fighter } from './types';
 import { MAX_FIGHTERS } from './types';
 import { makeBrain, updateBot } from './bots';
@@ -327,15 +327,7 @@ export class Game {
   private controlPlayer(f: Fighter, dt: number): void {
     const [ax, ay] = this.input.moveAxis();
     f.aim = Math.atan2(this.mouseWY - f.y, this.mouseWX - f.x);
-    let wantFire = this.input.firing;
-    if (f.stats.spray) {
-      const t = this.nearestHostile(f.idx, f.x, f.y, WEAPONS[f.weapon].range * f.stats.rangeMul * 1.05);
-      if (t >= 0) {
-        const e = this.fighters[t];
-        f.aim = Math.atan2(e.y - f.y, e.x - f.x);
-        wantFire = true;
-      }
-    }
+    const wantFire = this.input.firing;
     f.aiming = wantFire;
     this.moveFighter(f, ax, ay, dt);
     if (wantFire && f.cooldown <= 0) this.fire(f, f.aim, 1, 1, false);
@@ -349,9 +341,14 @@ export class Game {
     f.vx += (ax * speed - f.vx) * k;
     f.vy += (ay * speed - f.vy) * k;
     const px = f.x, py = f.y;
-    f.x += f.vx * dt;
-    f.y += f.vy * dt;
-    pushOutCircle(f, f.radius, this.obstacles);
+    // 빠를 때 벽을 뚫지 않도록 이동을 잘게 나눠서 조각마다 벽 충돌 처리 (한 조각 최대 0.25칸)
+    const mx = f.vx * dt, my = f.vy * dt;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(mx), Math.abs(my)) / 0.25));
+    for (let k = 0; k < steps; k++) {
+      f.x += mx / steps;
+      f.y += my / steps;
+      pushOutCircle(f, f.radius, this.obstacles);
+    }
     const d = Math.hypot(f.x, f.y);
     const lim = ARENA_R - f.radius;
     if (d > lim) { f.x *= lim / d; f.y *= lim / d; }
@@ -694,9 +691,12 @@ export class Game {
         const wid = p.weapon[i];
         if (wid === WEAPON_INDEX.shuriken || wid === WEAPON_INDEX.boomerang || wid === WEAPON_INDEX.sickle) p.spin[i] += dt * 16;
       }
+      const ppx = p.x[i], ppy = p.y[i];
       p.x[i] += p.vx[i] * dt;
       p.y[i] += p.vy[i] * dt;
       const x = p.x[i], y = p.y[i];
+      // 빠른 투사체는 이동 경로 전체로 벽 검사 (한 번에 벽을 건너뛰지 않게)
+      const fastHit = !(flags & PF_WALLPASS) && Math.abs(x - ppx) + Math.abs(y - ppy) > 0.5 && segmentBlocked(ppx, ppy, x, y, this.obstacles);
 
       if (flags & PF_GROUNDSPIKE) {
         p.trail[i] += p.speed[i] * dt;
@@ -717,7 +717,7 @@ export class Game {
       }
 
       const outArena = x * x + y * y > ARENA_R * ARENA_R;
-      if (outArena || (!(flags & PF_WALLPASS) && pointInRects(x, y, 0.05, this.obstacles))) {
+      if (outArena || fastHit || (!(flags & PF_WALLPASS) && pointInRects(x, y, 0.05, this.obstacles))) {
         const b = WEAPONS[p.weapon[i]].behavior;
         if ((b === 'explode' || b === 'cross') && !(flags & PF_CROSSJET)) this.explode(i);
         else this.emit(x, y, 3, 0x555555, 3, 0.25, 0.1);
