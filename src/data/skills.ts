@@ -76,7 +76,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'back', name: '뒤 화살 +1', tag: '공격 속성', desc: '뒤로 나가는 무기 +1', max: INF, botWeight: 1, apply: (s) => { s.back += 1; } },
   { id: 'burst', name: '연속 화살 +1', tag: '공격 속성', desc: '한 번 쏠 때 화살이 연달아 한 번 더 나간다 (겹칠수록 사거리·피해 조금 감소)', max: INF, botWeight: 2, apply: (s) => { s.burst += 1; } },
   { id: 'followup', name: '후속 공격', tag: '공격 속성', desc: '공격 직후 약한 추가 공격 1회', max: INF, botWeight: 2, apply: (s) => { s.followUp += 1; } },
-  { id: 'size', name: '화살 크기 증가', tag: '공격 속성', desc: '투사체 크기와 맞는 범위 +33% (근접은 베기 범위)', max: INF, botWeight: 2, apply: (s) => { s.sizeMul *= 1.33; } },
+  { id: 'size', name: '화살 크기 증가', tag: '공격 속성', desc: '투사체 크기와 맞는 범위 +33%, 피해 +10% (근접은 베기 범위)', max: INF, botWeight: 2, apply: (s) => { s.sizeMul *= 1.33; s.atkMul *= 1.1; } },
   { id: 'pierce', name: '관통', tag: '공격 속성', desc: '적을 1명 더 관통', max: INF, botWeight: 2, apply: (s) => { s.pierce += 1; } },
   { id: 'blast', name: '폭격', tag: '공격 속성', desc: '투사체가 맞으면 작은 폭발 (겹칠수록 범위·피해 증가)', max: INF, botWeight: 1, apply: (s) => { s.blast += 1; } },
   { id: 'crit', name: '치명타', tag: '공격 속성', desc: '20% 확률로 2배 피해 (100%를 넘으면 넘은 만큼 치명타 피해 증가)', max: INF, botWeight: 2, apply: (s) => { s.critChance += 0.2; } },
