@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Batch } from './batch';
 import { Geo } from './shapes';
-import { WEAPONS, type ShapeId } from '../data/weapons';
+import { WEAPONS } from '../data/weapons';
+import { HELD_SPRITES, PROJ_SPRITES, SpriteBatches, saberParts, type Part } from './sprites';
 import { ARENA_R } from '../game/world';
 import { BOSS_ACCENT, BOSS_BODY, INK, type Game } from '../game/game';
 import { PF_SPINNING, PF_VISUAL, PF_GROUNDSPIKE, PF_CROSSJET, PK_CRATE, PK_CRYSTAL, PK_HEART, PK_ORB } from '../game/pools';
@@ -9,6 +10,15 @@ import { PF_SPINNING, PF_VISUAL, PF_GROUNDSPIKE, PF_CROSSJET, PK_CRATE, PK_CRYST
 THREE.ColorManagement.enabled = false; // 색 변환 없이 그대로 (가볍고 단순)
 
 const PAPER = 0xf4f0e4;
+const ENEMY_SHOT_COLOR = 0x8a1f1f; // game.ts의 적 투사체 색과 같아야 함
+const FIRE_JET: Part[] = [
+  ['circle', -0.3, 0, 0, 0.3, 0.22, 0xffb040, 1],
+  ['circle', 0, 0, 0, 0.4, 0.4, 0xff6a1a, 1],
+];
+/** 손에 쥔 모양 크기 */
+function heldScale(id: string): number {
+  return id === 'bomb' || id === 'crossbomb' ? 0.62 : id === 'fireball' ? 0.7 : id === 'javelin' ? 1.2 : id === 'laser' ? 0.7 : 0.6;
+}
 const PET_COLORS = [0x444444, 0x888888, 0xff6a1a, 0xd0306a, 0x2a6df5];
 const PAPER_OUT = 0xe2dccd;
 const BASE_VIEW_H = 21;
@@ -46,20 +56,19 @@ export class View {
     aim: new Batch(Geo.circle(), 8, 2.5),
     beam: new Batch(Geo.quad(), 1500, 3.9),
     slash: new Batch(Geo.slash(), 600, 3.9),
+    // 레벨업 상자 화살표·위성 표창·십자 불꽃 등 단순 모양 (무기 투사체는 sprites 사용)
     shape: {
-      arrow: new Batch(Geo.arrow(), 6200, 4),
-      spear: new Batch(Geo.spear(), 6200, 4),
-      star: new Batch(Geo.star(), 6200, 4),
-      vee: new Batch(Geo.vee(), 6200, 4),
-      disc: new Batch(Geo.circle(), 6200, 4),
-      sickle: new Batch(Geo.sickle(), 6200, 4),
-    } as Record<ShapeId, Batch>,
+      arrow: new Batch(Geo.arrow(), 1200, 4),
+      star: new Batch(Geo.star(), 400, 4),
+    },
     pq: new Batch(Geo.quad(), 6000, 5),
     pbar: new Batch(Geo.bar(), 400, 5.01),
     hpBg: new Batch(Geo.bar(), 70, 6),
     hpFg: new Batch(Geo.bar(), 70, 6.01),
   };
   private readonly dynamic: Batch[];
+  /** 무기별 투사체·손에 든 무기 (부품 모양별 배치 7개) */
+  private readonly sprites = new SpriteBatches(7000, 4.2);
 
   constructor(canvas: HTMLCanvasElement, private readonly labelRoot: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false });
@@ -90,6 +99,7 @@ export class View {
       if (k === 'shape') for (const s of Object.values(v as Record<string, Batch>)) all.push(s);
       else all.push(v as Batch);
     }
+    all.push(...this.sprites.all());
     for (const bt of all) this.scene.add(bt.mesh);
     this.dynamic = all.filter((bt) => bt !== this.b.obOutline && bt !== this.b.obFill);
   }
@@ -207,6 +217,7 @@ export class View {
 
   private drawFighters(g: Game): void {
     const { body, ring, arms, hpBg, hpFg, shape, aim } = this.b;
+    const minThick = 2.5 / ((this.height * this.renderer.getPixelRatio()) / this.viewH);
     for (const f of g.fighters) {
       if (!f.alive) continue;
       const w = WEAPONS[f.weapon];
@@ -217,14 +228,30 @@ export class View {
         const sa = fa + side * (Math.PI / 2);
         const shx = f.x + Math.cos(sa) * r * 0.82;
         const shy = f.y + Math.sin(sa) * r * 0.82;
-        const armA = side === 1 ? fa - 0.28 : fa + 0.75;
-        const len = side === 1 ? 1.05 : 0.55;
+        let armA = side === 1 ? fa - 0.28 : fa + 0.75;
+        let len = side === 1 ? 1.05 : 0.55;
+        // 광선검: 칼날 방향(휘두르기)에 맞춰 팔도 같이 움직임
+        let blade = 0;
+        if (w.kind === 'melee' && side === 1) {
+          const u = (g.time - f.swingAt) / 0.18;
+          if (u >= 0 && u < 1) {
+            const e = 1 - (1 - u) * (1 - u); // 처음 빠르고 끝에서 느려짐
+            blade = fa + f.swingSide * (1.25 - 2.5 * e);
+          } else blade = fa - 0.55; // 평소: 칼을 앞쪽으로 비스듬히
+          armA = blade + 0.15;
+          len = 0.9;
+        }
         arms.push(shx, shy, armA, len, 0.2, INK);
         if (side === 1) {
           const hx = shx + Math.cos(armA) * len;
           const hy = shy + Math.sin(armA) * len;
-          const sz = w.shape === 'disc' ? 0.32 : w.shape === 'spear' ? 1.1 : 0.62;
-          shape[w.shape].push(hx, hy, fa, sz, sz, w.color);
+          const enemy = !f.isPlayer;
+          if (w.kind === 'melee') this.sprites.draw(saberParts(2.0 * Math.sqrt(f.stats.sizeMul)), hx, hy, blade, 1, enemy, minThick, g.time);
+          else if (HELD_SPRITES[w.id]) this.sprites.draw(HELD_SPRITES[w.id], hx, hy, fa, 1, enemy, minThick, g.time);
+          else {
+            const held = PROJ_SPRITES[w.id];
+            if (held && held.length) this.sprites.draw(held, hx, hy, fa, heldScale(w.id), enemy, minThick, g.time);
+          }
         }
       }
       const flash = f.hitFlash > 0;
@@ -262,11 +289,10 @@ export class View {
 
   private drawProjectiles(g: Game): void {
     const p = g.proj;
-    const { shape, beam, slash } = this.b;
+    const { beam, slash } = this.b;
     // 화면 1유닛당 실제 픽셀 수 (해상도 배율 포함). 시야가 넓어지거나 해상도가 낮아져도
     // 얇은 화살·창이 최소 약 2.5픽셀 두께를 유지하도록 두께만 키움 (반투명하게 깜빡이는 현상 방지)
     const ppu = (this.height * this.renderer.getPixelRatio()) / this.viewH;
-    const minThin = 2.5 / (0.07 * ppu);
     const minBeam = 2.5 / ppu;
     for (let i = 0; i < p.count; i++) {
       const fl = p.flags[i];
@@ -274,20 +300,24 @@ export class View {
       if (fl & PF_VISUAL) {
         const k = Math.max(0, p.life[i] / p.maxLife[i]);
         if (p.trail[i] === 1) beam.push(p.x[i], p.y[i], p.base[i], p.size[i], Math.max(minBeam, 0.08 + 0.22 * k), p.color[i]);
-        else if (p.trail[i] === 2) slash.push(p.x[i], p.y[i], p.base[i], p.size[i] * (1.1 - k * 0.2), p.size[i] * (1.1 - k * 0.2), p.color[i]);
+        else if (p.trail[i] === 2) slash.push(p.x[i], p.y[i], p.base[i], p.size[i] * (1.1 - k * 0.2), p.size[i] * (1.1 - k * 0.2), p.color[i] === ENEMY_SHOT_COLOR ? 0xf0a0a0 : 0xb8e4ff); // 휘두른 자리 잔상
         continue;
       }
       const w = WEAPONS[p.weapon[i]];
       if (fl & PF_CROSSJET) {
-        shape.arrow.push(p.x[i], p.y[i], p.base[i], 0.9, 1.6, 0xff6a1a);
+        // 십자폭탄 불꽃 줄기: 작은 불덩이
+        this.sprites.draw(FIRE_JET, p.x[i], p.y[i], p.base[i], 0.8, false, minBeam, g.time);
         continue;
       }
-      const rot = w.shape === 'arrow' || w.shape === 'spear' ? Math.atan2(p.vy[i], p.vx[i]) : p.spin[i];
-      let s = p.size[i];
-      if (fl & PF_SPINNING) s *= 1.15;
-      if (w.behavior === 'explode' || w.behavior === 'cross') s *= 1 + Math.sin(p.t[i] * 20) * 0.08;
-      const thin = w.shape === 'arrow' || w.shape === 'spear';
-      shape[w.shape].push(p.x[i], p.y[i], rot, s, thin ? Math.max(s, Math.min(s * 3, minThin)) : s, p.color[i]);
+      const parts = PROJ_SPRITES[w.id];
+      if (!parts || !parts.length) continue;
+      // 화살·창·레이저·폭탄·불덩이는 날아가는 방향, 표창·부메랑·낫은 회전
+      const spins = w.id === 'shuriken' || w.id === 'boomerang' || w.id === 'sickle';
+      const rot = spins ? p.spin[i] : Math.atan2(p.vy[i], p.vx[i]);
+      let sc = p.size[i] * (w.id === 'bomb' || w.id === 'crossbomb' || w.id === 'fireball' ? 2 : 1);
+      if (fl & PF_SPINNING) sc *= 1.15;
+      if (w.behavior === 'explode' || w.behavior === 'cross') sc *= 1 + Math.sin(p.t[i] * 20) * 0.06;
+      this.sprites.draw(parts, p.x[i], p.y[i], rot, sc, p.color[i] === ENEMY_SHOT_COLOR, minBeam, g.time);
     }
   }
 

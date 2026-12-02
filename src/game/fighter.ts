@@ -15,7 +15,7 @@ export function createFighter(idx: number, isPlayer: boolean, name: string, acce
     facing: 0, aim: 0, weapon, cooldown: 0.5,
     level: 1, baseLevel: 1, xp: 0, xpNext: xpFor(1), kills: 0,
     skills: {}, stats: baseStats(),
-    stillTime: 0, walkPhase: 0, hitFlash: 0, firePose: 0, aiming: false,
+    stillTime: 0, walkPhase: 0, hitFlash: 0, firePose: 0, aiming: false, swingAt: -9, swingSide: 1,
     followQueue: 0, followTimer: 0, petTimer: 2,
     burstQueue: 0, burstTimer: 0, burstIndex: 0, petTimers: new Float32Array(5).fill(1.5), walkTimer: 0, ringTimer: 2, revivesUsed: 0, shotSide: 1,
     spawnShield: 3, satHit: new Float32Array(MAX_FIGHTERS), lastAttacker: -1, lastHurt: -99,

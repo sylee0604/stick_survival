@@ -649,6 +649,8 @@ export class Game {
     }
     const i = this.proj.spawn(f.x, f.y, ang, 0, 0.16, 0, f.idx, f.weapon, PF_VISUAL, color, range, 0, 0, 0);
     if (i >= 0) this.proj.trail[i] = 2; // 2 = 베기 표시
+    // 칼 휘두르기 애니메이션 (좌우 번갈아)
+    if (this.time - f.swingAt > 0.05) { f.swingAt = this.time; f.swingSide = -f.swingSide; }
   }
 
   // ───────────────────────── 투사체 ─────────────────────────

@@ -44,6 +44,8 @@ export interface Fighter {
   walkPhase: number;
   hitFlash: number;
   firePose: number;
+  swingAt: number; // 마지막으로 휘두른 시각 (광선검)
+  swingSide: number; // 휘두르는 방향 (번갈아)
   aiming: boolean; // 조준 중(발사 버튼 유지) → 자세/시선 유지 // 최근 사격 후 남은 시간 (자세 표시)
   followQueue: number; // 남은 후속공격 수
   burstQueue: number; // 남은 연속 화살 수
